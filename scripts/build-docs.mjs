@@ -67,7 +67,7 @@ export function buildDocsSite(options = {}) {
   const themesMatrix = buildThemesMatrix();
   const themesJs = `window.AGY_DOCS_THEMES = ${JSON.stringify(themesMatrix)};\n`;
 
-  const docsCss = ['docs-shell.css', 'docs-content.css']
+  const docsCss = ['docs-shell.css', 'docs-content.css', 'docs-demos.css']
     .map((f) => readFileSync(join(SITE_ASSETS_DIR, f), 'utf8'))
     .join('\n');
   const docsClientJs = ['docs-client.js', 'docs-search.js']

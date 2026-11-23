@@ -15,6 +15,13 @@ import buttonsPage from './pages/ui/buttons.mjs';
 import switchPage from './pages/ui/switch.mjs';
 import inputsPage from './pages/ui/inputs-and-select.mjs';
 import layoutPage from './pages/ui/layout-and-split-sash.mjs';
+import cardsPage from './pages/ui/cards.mjs';
+import badgesPage from './pages/ui/badges-and-status.mjs';
+import emptyStatePage from './pages/ui/empty-state.mjs';
+import contextMenuPage from './pages/ui/context-menu.mjs';
+import toastPage from './pages/ui/toast.mjs';
+import modalPage from './pages/ui/modal.mjs';
+import bannersPage from './pages/ui/banners-and-consent.mjs';
 
 export const NAV_SECTIONS = Object.freeze([
   'Getting Started',
@@ -36,5 +43,12 @@ export const PAGES = Object.freeze([
   buttonsPage,
   switchPage,
   inputsPage,
+  cardsPage,
+  badgesPage,
+  emptyStatePage,
+  contextMenuPage,
+  toastPage,
+  modalPage,
+  bannersPage,
   layoutPage,
 ]);

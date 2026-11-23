@@ -20,6 +20,13 @@ export const DEMO_FILES = Object.freeze([
   'switch.js',
   'inputs-and-select.js',
   'layout-and-split-sash.js',
+  'cards.js',
+  'badges-and-status.js',
+  'empty-state.js',
+  'context-menu.js',
+  'toast.js',
+  'modal.js',
+  'banners-and-consent.js',
 ]);
 
 export function buildDocsDemosJs(files = DEMO_FILES) {
