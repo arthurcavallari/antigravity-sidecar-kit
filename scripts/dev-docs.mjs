@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+/**
+ * @fileoverview Local HTTP preview server with SSE live-reload for the static docs site.
+ */
+
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync, statSync, watch } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDocsSite } from './build-docs.mjs';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_OUT_DIR = join(REPO_ROOT, 'dist', 'docs');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
+
+function resolveSafeAssetPath(canonicalRoot, rawUrlPath) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawUrlPath.split('?')[0].split('#')[0]);
+  } catch {
+    return { status: 400 };
+  }
+  if (decoded.includes('\0') || decoded.includes('\\')) {
+    return { status: 403 };
+  }
+  const rel = decoded.replace(/^\/+/, '');
+  let candidate = resolve(canonicalRoot, rel);
+  if (candidate !== canonicalRoot && !candidate.startsWith(canonicalRoot + sep)) {
+    return { status: 403 };
+  }
+  if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+    candidate = join(candidate, 'index.html');
+  }
+  if (!existsSync(candidate) || !statSync(candidate).isFile()) {
+    return { status: 404 };
+  }
+  const realTarget = realpathSync(candidate);
+  if (realTarget !== canonicalRoot && !realTarget.startsWith(canonicalRoot + sep)) {
+    return { status: 403 };
+  }
+  return { status: 200, filePath: realTarget };
+}
+
+function listenWithFallback(server, requestedPort) {
+  return new Promise((resolveListen, rejectListen) => {
+    const tryPort = (p, retriesLeft) => {
+      const onError = (err) => {
+        server.removeListener('listening', onListening);
+        if (err.code === 'EADDRINUSE' && p !== 0 && retriesLeft > 0) {
+          tryPort(p + 1, retriesLeft - 1);
+          return;
+        }
+        rejectListen(err);
+      };
+      const onListening = () => {
+        server.removeListener('error', onError);
+        const addr = server.address();
+        resolveListen(typeof addr === 'object' && addr ? addr.port : p);
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(p, '127.0.0.1');
+    };
+    tryPort(requestedPort, 10);
+  });
+}
+
+export async function startDocsDevServer(options = {}) {
+  const outDir = resolve(options.outDir || DEFAULT_OUT_DIR);
+  const requestedPort = options.port ?? Number(process.env.PORT || 4173);
+  const enableWatch = options.watch !== false;
+
+  if (!existsSync(join(outDir, 'index.html'))) {
+    buildDocsSite({ outDir, devReload: true });
+  }
+  const canonicalRoot = realpathSync(outDir);
+  const sseClients = new Set();
+  const watchers = [];
+
+  const server = createServer((req, res) => {
+    const urlStr = req.url || '/';
+    if (urlStr.startsWith('/__docs_events')) {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+      });
+      res.write(': connected\n\n');
+      sseClients.add(res);
+      req.on('close', () => sseClients.delete(res));
+      return;
+    }
+
+    const resolved = resolveSafeAssetPath(canonicalRoot, urlStr);
+    if (resolved.status !== 200) {
+      res.writeHead(resolved.status, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(resolved.status === 403 ? 'Forbidden' : 'Not Found');
+      return;
+    }
+
+    const mime = MIME_TYPES[extname(resolved.filePath).toLowerCase()] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store' });
+    res.end(readFileSync(resolved.filePath));
+  });
+
+  if (enableWatch) {
+    let rebuildTimer = null;
+    const triggerRebuild = () => {
+      if (rebuildTimer) clearTimeout(rebuildTimer);
+      rebuildTimer = setTimeout(() => {
+        execFile(process.execPath, [join(REPO_ROOT, 'scripts', 'build-docs.mjs'), '--dev', '--out', outDir], (err) => {
+          if (err) return;
+          for (const client of sseClients) {
+            client.write('event: reload\ndata: {}\n\n');
+          }
+        });
+      }, 100);
+    };
+    for (const dir of [join(REPO_ROOT, 'site'), join(REPO_ROOT, 'lib')]) {
+      if (existsSync(dir)) {
+        try {
+          watchers.push(watch(dir, { recursive: true }, triggerRebuild));
+        } catch {}
+      }
+    }
+  }
+
+  const boundPort = await listenWithFallback(server, requestedPort);
+  const url = `http://127.0.0.1:${boundPort}/`;
+
+  return {
+    server,
+    port: boundPort,
+    url,
+    close: () =>
+      new Promise((resolveClose) => {
+        for (const w of watchers) w.close();
+        for (const c of sseClients) c.end();
+        sseClients.clear();
+        server.close(() => resolveClose());
+      }),
+  };
+}
+
+const isCliEntry = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isCliEntry) {
+  buildDocsSite({ outDir: DEFAULT_OUT_DIR, devReload: true });
+  const srv = await startDocsDevServer({ outDir: DEFAULT_OUT_DIR, watch: true });
+  console.log(`[docs] Serving live docs at ${srv.url}`);
+}
