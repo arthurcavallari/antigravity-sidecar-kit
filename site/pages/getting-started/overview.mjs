@@ -17,12 +17,13 @@ export default {
         {
           label: 'server.mjs',
           lang: 'js',
-          code: `import { createSidecarApp, setupSidecarServer } from 'antigravity-sidecar-kit/server';
+          code: `import { fileURLToPath } from 'node:url';
+import { createSidecarApp, setupSidecarServer } from 'antigravity-sidecar-kit/server';
 import { exitWithLanguageServer } from 'antigravity-sidecar-kit/lifecycle';
 
 const app = createSidecarApp();
 setupSidecarServer(app, {
-  uiDir: new URL('./ui', import.meta.url).pathname,
+  uiDir: fileURLToPath(new URL('./ui', import.meta.url)),
   stateSyncOptions: { sidecarId: 'my-sidecar' },
 });
 

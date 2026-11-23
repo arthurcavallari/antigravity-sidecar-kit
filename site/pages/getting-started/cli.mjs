@@ -39,7 +39,7 @@ npx antigravity-sidecar-kit registry-entry [--dir <dir>] [--sha256 <hex>] [--wri
         [
           'init',
           '--archetype, --components, --entrypoint, --hide-title-bar, -d/--dir, --pkg-name, --title, --description, --author, --github, --no-ci, -y/--yes, -f/--force',
-          '0 / 1 / 64',
+          '0 / 1 / 130',
           'Scaffolds a sidecar or plugin project interactively (TTY arrow-key selector) or headlessly (`-y`).',
         ],
         [

@@ -24,6 +24,7 @@
       const q = String(searchInput.value || '').trim().toLowerCase();
       for (const card of Array.from(grid.children || [])) {
         const name = card.getAttribute('data-icon-card') || '';
+        card.setAttribute('title', `Copy AgyUI.iconSvg('${name}', ${iconSize})`);
         if (!q || name.toLowerCase().includes(q)) card.removeAttribute('hidden');
         else card.setAttribute('hidden', '');
         const slot = card.querySelector?.('.docs-icon-preview');
@@ -41,10 +42,17 @@
           title: `Copy AgyUI.iconSvg('${name}', ${iconSize})`,
           onClick: async () => {
             const snippet = `AgyUI.iconSvg('${name}', ${iconSize})`;
+            let copied = false;
             try {
-              await win.navigator?.clipboard?.writeText?.(snippet);
+              const clip = win.navigator?.clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
+              if (typeof clip?.writeText === 'function') {
+                await clip.writeText(snippet);
+                copied = true;
+              }
             } catch {}
-            AgyUI.showToast?.(`Copied ${snippet}`, { durationMs: 1600 });
+            if (copied) {
+              AgyUI.showToast?.(`Copied ${snippet}`, { durationMs: 1600 });
+            }
           },
         },
         AgyUI.el('span', { className: 'docs-icon-preview', innerHTML: AgyUI.iconSvg(name, iconSize) }),

@@ -42,13 +42,14 @@
   let state = (() => {
     const saved = readSavedPrefs();
     const sysMode = getSystemMode();
-    const mode = saved?.mode === 'light' || saved?.mode === 'dark' ? saved.mode : sysMode;
+    const pinned = Boolean(saved?.pinned);
+    const mode = pinned && (saved?.mode === 'light' || saved?.mode === 'dark') ? saved.mode : sysMode;
     return {
       mode,
-      preset: saved?.preset || (mode === 'light' ? 'Onyx Light' : 'Onyx Dark'),
+      preset: pinned && saved?.preset ? saved.preset : mode === 'light' ? 'Onyx Light' : 'Onyx Dark',
       contrast: saved?.contrast === 'high' ? 'high' : 'normal',
       onyx: saved?.onyx !== false,
-      pinned: Boolean(saved?.pinned),
+      pinned,
     };
   })();
 
@@ -108,16 +109,6 @@
     if (typeof win.CustomEvent === 'function') {
       win.dispatchEvent?.(new win.CustomEvent('agy-docs-theme-change', { detail: { ...state } }));
     }
-  }
-
-  function resolveRouteHref(targetRoute = '/', hash = '') {
-    const rootPrefix = doc.documentElement?.getAttribute?.('data-root-prefix') || './';
-    const suffix = hash ? (hash.startsWith('#') ? hash : `#${hash}`) : '';
-    if (!targetRoute || targetRoute === '/') {
-      return `${rootPrefix}index.html${suffix}`;
-    }
-    const clean = String(targetRoute).replace(/^\/+|\/+$/g, '');
-    return `${rootPrefix}${clean}/index.html${suffix}`;
   }
 
   function bindDialogLightDismissFallback() {
@@ -248,6 +239,12 @@
         if (next) applyPrefs(next, false);
       }
     });
+    win.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener?.('change', () => {
+      if (!state.pinned) {
+        const sys = getSystemMode();
+        applyPrefs({ mode: sys, preset: sys === 'light' ? 'Onyx Light' : 'Onyx Dark' }, false);
+      }
+    });
   }
 
   applyPrefs(state, false);
@@ -256,5 +253,5 @@
   bindDemoControls();
   bindThemeToolbar();
 
-  win.AgyDocsClient = { ...(win.AgyDocsClient || {}), applyPrefs, resolveRouteHref };
+  win.AgyDocsClient = { ...(win.AgyDocsClient || {}), applyPrefs };
 })(typeof window !== 'undefined' ? window : globalThis);

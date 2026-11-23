@@ -36,7 +36,7 @@ const theme = resolveHostTheme();
 // theme.contrast -> 'normal' | 'high'
 // theme.cssVariables -> { '--background': '...', '--foreground': '...', '--app-font-scale': '1', ... }
 
-const layeredCss = await fetchHostStylesheet('http://127.0.0.1:51234');`,
+const layeredCss = await fetchHostStylesheet({ lsAddress: '127.0.0.1:51234' });`,
         },
       ],
     },
@@ -54,7 +54,7 @@ const layeredCss = await fetchHostStylesheet('http://127.0.0.1:51234');`,
         ['readHostThemePreset', 'readHostThemePreset(storagePath?, mode?) -> string', 'Reads `"theme-preset-dark"` or `"theme-preset-light"` from `app_storage.json`.'],
         ['readHostFontSize', 'readHostFontSize(storagePath?) -> { fontSizePx, fontScale }', 'Reads `"jetski.fontSize"` from `app_storage.json` and normalizes pixel/scale metrics.'],
         ['normalizeHostFontSize', 'normalizeHostFontSize(raw) -> { fontSizePx, fontScale }', 'Normalizes `"small"`/`"normal"`/`"large"`, scale multipliers (`0.75..1.5`), or pixel strings (`10.5px..21px`).'],
-        ['fetchHostStylesheet', 'fetchHostStylesheet(hostOriginOrOpts?) -> Promise<string>', 'Fetches Antigravity `/compiled_tailwind.css` (discovering hashed CSS links when renamed), rejects HTML SPA fallbacks, and wraps rules in `@layer agy-host`.'],
+        ['fetchHostStylesheet', 'fetchHostStylesheet({ lsAddress?, fetchFn?, forceRefresh? }?) -> Promise<string>', 'Fetches Antigravity `/compiled_tailwind.css` (discovering hashed CSS links when renamed), rejects HTML SPA fallbacks, and wraps rules in `@layer agy-host`.'],
         ['parseCssColor', 'parseCssColor(raw) -> [r, g, b] | null', 'Parses 3/4/6/8-digit hex, `rgb()`/`rgba()`, and `hsl()`/`hsla()` (including CSS Color 4 syntax).'],
         ['computeRelativeLuminance', 'computeRelativeLuminance(rgbOrStr) -> number | null', 'Computes WCAG 2.1 sRGB relative luminance (`0..1`).'],
       ],

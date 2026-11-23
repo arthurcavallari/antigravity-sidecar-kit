@@ -16,13 +16,13 @@ import {
 
 export { slugifyHeading };
 
-export function computeRootPrefix(route = '/') {
+function computeRootPrefix(route = '/') {
   if (!route || route === '/') return './';
   const segments = String(route).replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
   return segments.length === 0 ? './' : '../'.repeat(segments.length);
 }
 
-export function routeToRelHref(rootPrefix, targetRoute = '/', hash = '') {
+function routeToRelHref(rootPrefix, targetRoute = '/', hash = '') {
   const suffix = hash ? (hash.startsWith('#') ? hash : `#${hash}`) : '';
   if (!targetRoute || targetRoute === '/') {
     return `${rootPrefix}index.html${suffix}`;
@@ -31,8 +31,11 @@ export function routeToRelHref(rootPrefix, targetRoute = '/', hash = '') {
   return `${rootPrefix}${clean}/index.html${suffix}`;
 }
 
-function renderSidebarNav(pages, currentPage, rootPrefix) {
+function renderSidebarNav(pages, currentPage, rootPrefix, navSections = []) {
   const groups = new Map();
+  for (const sec of navSections) {
+    groups.set(sec, []);
+  }
   for (const p of pages) {
     const sec = p.section || 'Documentation';
     if (!groups.has(sec)) groups.set(sec, []);
@@ -40,6 +43,7 @@ function renderSidebarNav(pages, currentPage, rootPrefix) {
   }
   const chunks = [];
   for (const [sec, items] of groups.entries()) {
+    if (!items.length) continue;
     const links = items
       .map((item) => {
         const isCurrent = item.route === currentPage.route;
@@ -74,10 +78,11 @@ const HEAD_BOOTSTRAP_JS = `(function(){
     try { raw = window.localStorage && window.localStorage.getItem('agy-docs-prefs'); } catch (e) {}
     var prefs = raw ? JSON.parse(raw) : null;
     var sysLight = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches;
-    var mode = (prefs && (prefs.mode === 'light' || prefs.mode === 'dark')) ? prefs.mode : (sysLight ? 'light' : 'dark');
-    var preset = (prefs && prefs.preset) ? prefs.preset : (mode === 'light' ? 'Onyx Light' : 'Onyx Dark');
+    var pinned = Boolean(prefs && prefs.pinned);
+    var mode = (pinned && (prefs.mode === 'light' || prefs.mode === 'dark')) ? prefs.mode : (sysLight ? 'light' : 'dark');
+    var preset = (pinned && prefs.preset) ? prefs.preset : (mode === 'light' ? 'Onyx Light' : 'Onyx Dark');
     var contrast = (prefs && prefs.contrast === 'high') ? 'high' : 'normal';
-    if (meta) meta.setAttribute('content', prefs && prefs.pinned ? mode : 'light dark');
+    if (meta) meta.setAttribute('content', pinned ? mode : 'light dark');
     var root = document.documentElement;
     root.setAttribute('data-theme', mode);
     root.setAttribute('data-follow-host', 'true');
@@ -216,7 +221,7 @@ export function renderPageHtml(page, ctx = {}) {
         .join('')}</ul>`
     : '';
 
-  const navMarkup = renderSidebarNav(allPages, page, rootPrefix);
+  const navMarkup = renderSidebarNav(allPages, page, rootPrefix, ctx.navSections || []);
   const devScript = ctx.devReload
     ? `<script>\nif (typeof EventSource === 'function') {\n  const es = new EventSource('${rootPrefix}__docs_events');\n  es.addEventListener('reload', () => window.location.reload());\n}\n</script>`
     : '';

@@ -3,14 +3,15 @@
  * @fileoverview Pure-Node static documentation builder for antigravity-sidecar-kit.
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AGY_CLIENT_JS, AGY_SHELL_CSS } from '../lib/shell.mjs';
 import { BUILT_IN_THEMES, resolveHostTheme } from '../lib/theme.mjs';
 import { AGY_UI_CSS, AGY_UI_JS } from '../lib/ui.mjs';
 import { buildDocsDemosJs } from '../site/demos/index.mjs';
-import { PAGES } from '../site/registry.mjs';
+import { NAV_SECTIONS, PAGES } from '../site/registry.mjs';
 import { renderLlmsFiles } from '../site/render-llms.mjs';
 import { renderPageHtml } from '../site/render-page.mjs';
 
@@ -19,7 +20,41 @@ const SITE_ASSETS_DIR = join(REPO_ROOT, 'site', 'assets');
 const DEFAULT_OUT_DIR = join(REPO_ROOT, 'dist', 'docs');
 const DEFAULT_SITE_URL = 'https://arthurcavallari.github.io/antigravity-sidecar-kit';
 
-export function buildThemesMatrix() {
+const normCmp = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+
+function assertSafeOutDir(outDir) {
+  const outCmp = normCmp(outDir);
+  const repoCmp = normCmp(REPO_ROOT);
+  const distCmp = normCmp(join(REPO_ROOT, 'dist'));
+  const homeCmp = normCmp(resolve(homedir()));
+  if (
+    dirname(outDir) === outDir ||
+    outCmp === homeCmp ||
+    outCmp === repoCmp ||
+    repoCmp.startsWith(outCmp + sep) ||
+    existsSync(join(outDir, '.git')) ||
+    existsSync(join(outDir, 'package.json')) ||
+    (outCmp.startsWith(repoCmp + sep) && outCmp !== distCmp && !outCmp.startsWith(distCmp + sep))
+  ) {
+    throw new Error(`Refusing to wipe unsafe docs outDir: ${outDir}`);
+  }
+}
+
+export function parseBuildDocsArgs(cliArgs = []) {
+  const devReload = cliArgs.includes('--dev');
+  const outIdx = cliArgs.indexOf('--out');
+  let outDir;
+  if (outIdx >= 0) {
+    const val = cliArgs[outIdx + 1];
+    if (!val || !val.trim() || val.startsWith('-')) {
+      throw new Error('Missing valid directory path after --out');
+    }
+    outDir = val;
+  }
+  return { outDir, devReload };
+}
+
+function buildThemesMatrix() {
   const matrix = {};
   for (const mode of ['dark', 'light']) {
     const presets = Object.keys(BUILT_IN_THEMES[mode] || {});
@@ -55,6 +90,7 @@ function routeToFilePath(outDir, route = '/') {
 
 export function buildDocsSite(options = {}) {
   const outDir = resolve(options.outDir || DEFAULT_OUT_DIR);
+  assertSafeOutDir(outDir);
   const pages = options.pages || PAGES;
   const siteUrl = options.siteUrl || DEFAULT_SITE_URL;
   const devReload = Boolean(options.devReload);
@@ -88,6 +124,7 @@ export function buildDocsSite(options = {}) {
   for (const page of pages) {
     const { html, searchEntries } = renderPageHtml(page, {
       pages,
+      navSections: NAV_SECTIONS,
       version: pkg.version,
       devReload,
     });
@@ -112,10 +149,7 @@ export function buildDocsSite(options = {}) {
 
 const isCliEntry = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isCliEntry) {
-  const cliArgs = process.argv.slice(2);
-  const devReload = cliArgs.includes('--dev');
-  const outIdx = cliArgs.indexOf('--out');
-  const outDir = outIdx >= 0 && cliArgs[outIdx + 1] ? cliArgs[outIdx + 1] : undefined;
+  const { outDir, devReload } = parseBuildDocsArgs(process.argv.slice(2));
   const res = buildDocsSite({ outDir, devReload });
   console.log(`[docs:build] Built ${res.pagesBuilt} pages and ${res.themesCount} theme states -> ${res.outDir}`);
 }

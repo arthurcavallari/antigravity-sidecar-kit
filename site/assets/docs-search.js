@@ -5,6 +5,23 @@
   const SIDEBAR_SCROLL_KEY = 'agy-docs-sidebar-scroll';
   let searchEntriesCache = null;
   let selectedSearchIdx = 0;
+  const fallbackEsc = (s) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  function openModalSafe(dlg) {
+    if (!dlg) return;
+    try {
+      if (typeof dlg.showModal === 'function' && !dlg.hasAttribute('open')) dlg.showModal();
+      else dlg.setAttribute('open', '');
+    } catch {
+      dlg.setAttribute?.('open', '');
+    }
+  }
 
   function resolveRouteHref(targetRoute = '/', hash = '') {
     const rootPrefix = doc.documentElement?.getAttribute?.('data-root-prefix') || './';
@@ -42,7 +59,7 @@
     scored.sort((a, b) => b.score - a.score);
     const top = scored.slice(0, 16).map((s) => s.item);
     selectedSearchIdx = 0;
-    const esc = win.AgyUI?.escHtml || ((s) => String(s));
+    const esc = win.AgyUI?.escHtml || fallbackEsc;
     listEl.innerHTML = top
       .map((it, idx) => {
         const href = resolveRouteHref(it.route, it.hash);
@@ -55,8 +72,7 @@
   async function openSearch() {
     const dlg = doc.getElementById?.('docs-search-dialog');
     if (!dlg) return;
-    if (typeof dlg.showModal === 'function' && !dlg.hasAttribute('open')) dlg.showModal();
-    else dlg.setAttribute('open', '');
+    openModalSafe(dlg);
     await ensureSearchIndex();
     const input = doc.querySelector?.('[data-docs-search-input]');
     renderSearchHits(input?.value || '');
@@ -64,11 +80,19 @@
   }
 
   function bindSearchAndDrawer() {
+    const dlg = doc.getElementById?.('docs-search-dialog');
     doc.querySelector?.('[data-docs-search-open]')?.addEventListener?.('click', openSearch);
     const drawer = doc.getElementById?.('docs-mobile-drawer');
     doc.querySelector?.('[data-docs-drawer-open]')?.addEventListener?.('click', () => {
-      if (typeof drawer?.showModal === 'function') drawer.showModal();
-      else drawer?.setAttribute?.('open', '');
+      openModalSafe(drawer);
+    });
+
+    doc.querySelector?.('[data-docs-search-results]')?.addEventListener?.('click', (e) => {
+      const link = e.target?.closest?.('.docs-search-item');
+      if (link) {
+        dlg?.close?.();
+        dlg?.removeAttribute?.('open');
+      }
     });
 
     const searchInput = doc.querySelector?.('[data-docs-search-input]');
@@ -85,6 +109,8 @@
       } else if (e.key === 'Enter' && links[selectedSearchIdx]) {
         e.preventDefault?.();
         const href = links[selectedSearchIdx].getAttribute('href');
+        dlg?.close?.();
+        dlg?.removeAttribute?.('open');
         if (href && win.location) win.location.href = href;
       }
     });

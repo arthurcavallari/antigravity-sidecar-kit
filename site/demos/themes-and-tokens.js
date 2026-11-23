@@ -1,27 +1,6 @@
 (function (win) {
   const demos = (win.AgyDocsDemos = win.AgyDocsDemos || {});
 
-  const PRESET_LIST = [
-    ['dark', 'Onyx Dark', '#070708', '#FFFFFF', '#2F71E3'],
-    ['dark', 'Default Dark', '#101010', '#cccccc', '#007acc'],
-    ['dark', 'Legacy Dark', '#101010', '#cccccc', '#007acc'],
-    ['dark', 'Catppuccin', '#24273A', '#CAD3F5', '#C6A0F6'],
-    ['dark', 'Dracula', '#282A36', '#F8F8F2', '#BD93F9'],
-    ['dark', 'Gruvbox Material', '#141617', '#d4be98', '#e78a4e'],
-    ['dark', 'Monokai', '#272822', '#F8F8F2', '#F92672'],
-    ['dark', 'One Dark Pro', '#282C34', '#ABB2BF', '#61AFEF'],
-    ['dark', 'Tokyo Night', '#1A1B26', '#A9B1D6', '#7AA2F7'],
-    ['dark', 'Solarized Dark', '#002B36', '#93A1A1', '#268BD2'],
-    ['dark', 'Vesper', '#101010', '#FFFFFF', '#FFC799'],
-    ['light', 'Onyx Light', '#FFFFFF', '#0A0A0C', '#2F75C3'],
-    ['light', 'Default Light', '#F9F9F9', '#101010', '#007acc'],
-    ['light', 'Legacy Light', '#F9F9F9', '#101010', '#007acc'],
-    ['light', 'Catppuccin', '#EAECF0', '#4C4F69', '#8839EF'],
-    ['light', 'Gruvbox Material', '#f9f5d7', '#4f3829', '#c35e0a'],
-    ['light', 'One Light', '#F5F5F5', '#383A42', '#4078F2'],
-    ['light', 'Solarized Light', '#FAF4E5', '#435155', '#CB4B16'],
-  ];
-
   const TOKEN_SWATCHES = [
     ['--agy-canvas', 'Canvas background'],
     ['--agy-card', 'Card surface'],
@@ -37,10 +16,28 @@
     ['--agy-rule', 'Border rule'],
   ];
 
+  function readPresetsFromMatrix() {
+    const matrix = win.AGY_DOCS_THEMES || {};
+    const rows = [];
+    for (const key of Object.keys(matrix)) {
+      if (!key.endsWith('::normal')) continue;
+      const entry = matrix[key];
+      const vars = entry?.cssVariables || {};
+      rows.push([
+        entry.mode,
+        entry.preset,
+        vars['--background'] || '#101010',
+        vars['--foreground'] || '#ffffff',
+        vars['--primary'] || '#2F71E3',
+      ]);
+    }
+    return rows.length ? rows : [['dark', 'Onyx Dark', '#070708', '#FFFFFF', '#2F71E3']];
+  }
+
   demos['themes-matrix'] = function mountThemesMatrix(stageEl, { AgyUI, applyPrefs }) {
     if (!AgyUI) return;
     const grid = AgyUI.el('div', { className: 'docs-swatch-grid' });
-    for (const [mode, preset, bg, fg, pri] of PRESET_LIST) {
+    for (const [mode, preset, bg, fg, pri] of readPresetsFromMatrix()) {
       const btn = AgyUI.html`<button
         type="button"
         class="agy-card docs-theme-tile"

@@ -23,7 +23,7 @@ export default {
   sections: [
     {
       id: 'parsing-available-models',
-      heading: 'Parsing `GetCascadeModelConfigData` / `GetUserStatus` Model Metadata',
+      heading: 'Parsing `GetAvailableModels` & `GetCascadeModelConfigData` Metadata',
       blocks: [
         {
           type: 'code',
@@ -32,9 +32,12 @@ export default {
           code: `import { callLsRpc } from 'antigravity-sidecar-kit/rpc';
 import { parseAvailableModelsCatalog, cleanModelBadgeLabel } from 'antigravity-sidecar-kit/models';
 
-const raw = await callLsRpc('GetCascadeModelConfigData', {});
-const catalog = parseAvailableModelsCatalog(raw);
-// catalog.models -> [{ id, label, badgeLabel, effort, maxTokens, tier, ... }]`,
+const [availRes, modelConfigData] = await Promise.all([
+  callLsRpc('GetAvailableModels', {}),
+  callLsRpc('GetCascadeModelConfigData', {}),
+]);
+const catalog = parseAvailableModelsCatalog(availRes, modelConfigData);
+// catalog.orderedModelIds, catalog.byId, catalog.defaultAgentModelId, catalog.snapshot`,
         },
       ],
     },
@@ -46,9 +49,9 @@ const catalog = parseAvailableModelsCatalog(raw);
       columns: ['Symbol', 'Signature / Type', 'Description'],
       rows: [
         ['CANONICAL_THINKING_EFFORTS', 'Readonly<Record<string, string>>', 'Frozen map normalizing `minimal`, `low`, `med`/`medium`, `high`, `extra_high`/`xhigh`, and `max` to display labels.'],
-        ['parseAvailableModelsCatalog', 'parseAvailableModelsCatalog(lsResponse) -> ModelCatalog', 'Extracts model descriptors, context limits, thinking efforts, and flagship/fast tier rankings from Language Server payloads.'],
-        ['mergeModelCatalogSnapshots', 'mergeModelCatalogSnapshots(baseCatalog, nextCatalog) -> ModelCatalog', 'Merges incremental model availability snapshots while preserving known metadata for temporarily omitted IDs.'],
-        ['hydrateCatalogFromSnapshot', 'hydrateCatalogFromSnapshot(snapshotObj) -> ModelCatalog', 'Restores a serialized `ModelCatalog` snapshot from disk cache safely.'],
+        ['parseAvailableModelsCatalog', 'parseAvailableModelsCatalog(availRes, modelConfigData?, nowIso?) -> ModelCatalog', 'Extracts `{ snapshot, byId, byEnum, byLabelLower, fastFamilySlugs, tieredModelIds, defaultAgentModelId, orderedModelIds, families }` from LS responses.'],
+        ['mergeModelCatalogSnapshots', 'mergeModelCatalogSnapshots(prevSnapshot, nextSnapshot) -> Snapshot', 'Merges raw `catalog.snapshot` objects while preserving known metadata for temporarily omitted model IDs.'],
+        ['hydrateCatalogFromSnapshot', 'hydrateCatalogFromSnapshot(snapshotObj) -> ModelCatalog', 'Restores a full `ModelCatalog` lookup index from a persisted `snapshot` object.'],
         ['extractExplicitEffort', 'extractExplicitEffort(rawLabel?, modelId?) -> string', 'Extracts explicit `(High)` / `(Max)` label suffixes or `-high` / `-xhigh` slug suffixes in linear time.'],
         ['extractThinkingEffort', 'extractThinkingEffort(rawLabel?, modelId?) -> string', 'Resolves explicit effort or structural orchestrator effort defaults when present.'],
         ['mapThinkingLevel', 'mapThinkingLevel(level, rawLabel?, modelId?) -> string', 'Maps numeric protobuf thinking levels (`1..5`, `7`, `>=100`) or `THINKING_LEVEL_*` enums to canonical labels.'],

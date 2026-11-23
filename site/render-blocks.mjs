@@ -33,7 +33,7 @@ export function formatInlineText(rawText) {
     .join('');
 }
 
-export function renderCodeBlock(code, lang = 'js', label = '') {
+function renderCodeBlock(code, lang = 'js', label = '') {
   const rawEncoded = encodeURIComponent(String(code ?? ''));
   const highlighted = highlightCode(code, lang);
   const barTitle = label || String(lang || 'code').toUpperCase();
@@ -118,7 +118,7 @@ export function renderResponsiveTable(table, headingId) {
   const cols = table.columns || [];
   const rows = table.rows || [];
   const colVars = cols
-    .map((c, idx) => `--col-${idx + 1}: "${String(c).replace(/["\\]/g, '')}"`)
+    .map((c, idx) => `--col-${idx + 1}: "${String(c).replace(/["\\\r\n]/g, '')}"`)
     .join('; ');
 
   const ths = cols.map((c) => `<th scope="col">${escHtml(c)}</th>`).join('');
@@ -145,7 +145,7 @@ export function renderResponsiveTable(table, headingId) {
 
   return [
     `<div tabindex="0" role="region" aria-labelledby="${escHtml(headingId)}" class="docs-table-wrap">`,
-    `  <table class="docs-table" style='${colVars}'>`,
+    `  <table class="docs-table" style="${escHtml(colVars)}">`,
     `    <thead><tr>${ths}</tr></thead>`,
     `    <tbody>\n${trs}\n    </tbody>`,
     '  </table>',

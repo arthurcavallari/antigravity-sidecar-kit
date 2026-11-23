@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { highlightCode } from '../scripts/highlight.mjs';
 import { slugifyHeading } from '../site/render-page.mjs';
-import { buildDocsSite } from '../scripts/build-docs.mjs';
+import { buildDocsSite, parseBuildDocsArgs } from '../scripts/build-docs.mjs';
 import { startDocsDevServer } from '../scripts/dev-docs.mjs';
 import { AGY_CLIENT_JS } from '../lib/shell.mjs';
 import { attachAgyUI } from '../lib/ui.mjs';
@@ -37,7 +37,7 @@ const SAMPLE_PAGES = [
     apiTables: [
       {
         heading: '<agy-tab-strip> API',
-        columns: ['Name', 'Type', 'Default', 'Description'],
+        columns: ['Name', 'Type', 'Default', "Caller's Description"],
         rows: [['tabs', 'TabItem[]', '[]', 'Ordered tab descriptors.']],
       },
     ],
@@ -160,6 +160,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.doesNotMatch(rootHtml, /<dialog[^>]*role="dialog"/);
       assert.doesNotMatch(rootHtml, /<dialog[^>]*aria-modal=/);
       assert.match(rootHtml, /<div tabindex="0" role="region" aria-labelledby="agy-tab-strip-api"/);
+      assert.match(rootHtml, /<table class="docs-table" style="--col-1: &quot;Name&quot;; --col-2: &quot;Type&quot;; --col-3: &quot;Default&quot;; --col-4: &quot;Caller&#39;s Description&quot;">/);
       assert.match(rootHtml, /id="options"/);
       assert.match(rootHtml, /id="options-2"/);
       assert.match(tabsHtml, /aria-current="page"[^>]*>Tabs &amp; Tab Strip</);
@@ -310,6 +311,10 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.equal(okNested.status, 200);
       assert.match(okNested.body, /Tabs &amp; Tab Strip/);
 
+      const redirectNoSlash = await rawGet(srv.port, '/components/tabs');
+      assert.equal(redirectNoSlash.status, 302);
+      assert.equal(redirectNoSlash.headers.location, '/components/tabs/');
+
       const sse = await rawGet(srv.port, '/__docs_events');
       assert.equal(sse.status, 200);
       assert.match(sse.headers['content-type'], /text\/event-stream/);
@@ -321,6 +326,80 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.ok(trav2.status === 403 || trav2.status === 404);
     } finally {
       if (srv) await srv.close();
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it('guards buildDocsSite outDir against repo/git deletion, closes search dialog on navigation, and tracks OS theme when unpinned', async () => {
+    const fakeRepo = mkdtempSync(join(tmpdir(), 'agy-fake-repo-'));
+    const outDir = mkdtempSync(join(tmpdir(), 'agy-docs-reg-'));
+    try {
+      mkdirSync(join(fakeRepo, '.git'));
+      writeFileSync(join(fakeRepo, 'package.json'), '{}');
+      assert.throws(() => buildDocsSite({ outDir: fakeRepo, pages: SAMPLE_PAGES }), /Refusing to wipe/);
+      assert.equal(existsSync(join(fakeRepo, 'package.json')), true);
+      assert.throws(() => parseBuildDocsArgs(['--out']), /--out/);
+      assert.throws(() => parseBuildDocsArgs(['--out', '--dev']), /--out/);
+
+      buildDocsSite({ outDir, pages: SAMPLE_PAGES });
+      const tabsHtml = readFileSync(join(outDir, 'components', 'tabs', 'index.html'), 'utf8');
+      const themesJs = readFileSync(join(outDir, 'assets', 'themes.js'), 'utf8');
+      const clientJs = readFileSync(join(outDir, 'assets', 'docs-client.js'), 'utf8');
+
+      // 1. Unpinned saved prefs ({ contrast: 'high', pinned: false }) follow OS light mode
+      const { window: win, document: doc } = parseHTML(tabsHtml);
+      const memStore = new Map([
+        ['agy-docs-prefs', JSON.stringify({ mode: 'dark', preset: 'Onyx Dark', contrast: 'high', onyx: true, pinned: false })],
+      ]);
+      Object.defineProperty(win, 'localStorage', {
+        configurable: true,
+        value: {
+          getItem: (k) => memStore.get(k) ?? null,
+          setItem: (k, v) => memStore.set(k, String(v)),
+        },
+      });
+      win.matchMedia = () => ({ matches: true, addEventListener() {} }); // prefers-color-scheme: light
+      win.fetch = async () => ({
+        ok: true,
+        json: async () => [{ title: '<script>x</script>', section: 'Components', route: '/components/tabs/', hash: '#live-demo', summary: '', tokens: '' }],
+      });
+      win.location = { href: '' };
+
+      const dlg = doc.getElementById('docs-search-dialog');
+      dlg.showModal = () => dlg.setAttribute('open', '');
+      dlg.close = () => dlg.removeAttribute('open');
+
+      const ctx = {
+        window: win,
+        document: doc,
+        HTMLElement: win.HTMLElement,
+        HTMLDialogElement: win.HTMLDialogElement || class {},
+        CustomEvent: win.CustomEvent,
+        Event: win.Event,
+        URL,
+        URLSearchParams,
+        setTimeout,
+        clearTimeout,
+        fetch: win.fetch,
+      };
+      vm.runInNewContext(themesJs, ctx);
+      for (const s of doc.querySelectorAll('script:not([src])')) {
+        vm.runInNewContext(s.textContent, ctx);
+      }
+      // Deliberately omit attachAgyUI(win) to test search HTML-escaping fallback without AgyUI
+      vm.runInNewContext(clientJs, ctx);
+
+      assert.equal(doc.documentElement.getAttribute('data-theme'), 'light', 'unpinned prefs follow OS light mode');
+      assert.equal(doc.querySelector('[data-docs-contrast-toggle]').getAttribute('aria-pressed'), 'true');
+
+      await win.AgyDocsClient.openSearch();
+      assert.equal(dlg.hasAttribute('open'), true);
+      const listHtml = doc.querySelector('[data-docs-search-results]').innerHTML;
+      assert.equal(listHtml.includes('<script>'), false, 'search fallback escapes HTML');
+      doc.querySelector('.docs-search-item').click();
+      assert.equal(dlg.hasAttribute('open'), false, 'clicking search hit closes modal dialog');
+    } finally {
+      rmSync(fakeRepo, { recursive: true, force: true });
       rmSync(outDir, { recursive: true, force: true });
     }
   });

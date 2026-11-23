@@ -22,10 +22,22 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
 };
 
+const normCmp = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+
+function isInsideRoot(canonicalRoot, targetPath) {
+  const r = normCmp(canonicalRoot);
+  const t = normCmp(targetPath);
+  return t === r || t.startsWith(r + sep);
+}
+
 function resolveSafeAssetPath(canonicalRoot, rawUrlPath) {
+  const [noHash] = rawUrlPath.split('#');
+  const qIdx = noHash.indexOf('?');
+  const rawPathname = qIdx >= 0 ? noHash.slice(0, qIdx) : noHash;
+  const rawQuery = qIdx >= 0 ? noHash.slice(qIdx) : '';
   let decoded;
   try {
-    decoded = decodeURIComponent(rawUrlPath.split('?')[0].split('#')[0]);
+    decoded = decodeURIComponent(rawPathname);
   } catch {
     return { status: 400 };
   }
@@ -34,17 +46,20 @@ function resolveSafeAssetPath(canonicalRoot, rawUrlPath) {
   }
   const rel = decoded.replace(/^\/+/, '');
   let candidate = resolve(canonicalRoot, rel);
-  if (candidate !== canonicalRoot && !candidate.startsWith(canonicalRoot + sep)) {
+  if (!isInsideRoot(canonicalRoot, candidate)) {
     return { status: 403 };
   }
   if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+    if (!rawPathname.endsWith('/')) {
+      return { status: 302, location: `${rawPathname}/${rawQuery}` };
+    }
     candidate = join(candidate, 'index.html');
   }
   if (!existsSync(candidate) || !statSync(candidate).isFile()) {
     return { status: 404 };
   }
   const realTarget = realpathSync(candidate);
-  if (realTarget !== canonicalRoot && !realTarget.startsWith(canonicalRoot + sep)) {
+  if (!isInsideRoot(canonicalRoot, realTarget)) {
     return { status: 403 };
   }
   return { status: 200, filePath: realTarget };
@@ -85,6 +100,7 @@ export async function startDocsDevServer(options = {}) {
   const canonicalRoot = realpathSync(outDir);
   const sseClients = new Set();
   const watchers = [];
+  let rebuildTimer = null;
 
   const server = createServer((req, res) => {
     const urlStr = req.url || '/';
@@ -101,6 +117,11 @@ export async function startDocsDevServer(options = {}) {
     }
 
     const resolved = resolveSafeAssetPath(canonicalRoot, urlStr);
+    if (resolved.status === 302) {
+      res.writeHead(302, { Location: resolved.location });
+      res.end();
+      return;
+    }
     if (resolved.status !== 200) {
       res.writeHead(resolved.status, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end(resolved.status === 403 ? 'Forbidden' : 'Not Found');
@@ -113,17 +134,32 @@ export async function startDocsDevServer(options = {}) {
   });
 
   if (enableWatch) {
-    let rebuildTimer = null;
-    const triggerRebuild = () => {
-      if (rebuildTimer) clearTimeout(rebuildTimer);
-      rebuildTimer = setTimeout(() => {
-        execFile(process.execPath, [join(REPO_ROOT, 'scripts', 'build-docs.mjs'), '--dev', '--out', outDir], (err) => {
-          if (err) return;
+    let isBuilding = false;
+    let pendingRebuild = false;
+    const runBuild = () => {
+      if (isBuilding) {
+        pendingRebuild = true;
+        return;
+      }
+      isBuilding = true;
+      execFile(process.execPath, [join(REPO_ROOT, 'scripts', 'build-docs.mjs'), '--dev', '--out', outDir], (err, _stdout, stderr) => {
+        isBuilding = false;
+        if (err) {
+          console.error(`[docs:dev] Rebuild failed:\n${stderr || err.message}`);
+        } else {
           for (const client of sseClients) {
             client.write('event: reload\ndata: {}\n\n');
           }
-        });
-      }, 100);
+        }
+        if (pendingRebuild) {
+          pendingRebuild = false;
+          runBuild();
+        }
+      });
+    };
+    const triggerRebuild = () => {
+      if (rebuildTimer) clearTimeout(rebuildTimer);
+      rebuildTimer = setTimeout(runBuild, 100);
     };
     for (const dir of [join(REPO_ROOT, 'site'), join(REPO_ROOT, 'lib')]) {
       if (existsSync(dir)) {
@@ -143,6 +179,7 @@ export async function startDocsDevServer(options = {}) {
     url,
     close: () =>
       new Promise((resolveClose) => {
+        if (rebuildTimer) clearTimeout(rebuildTimer);
         for (const w of watchers) w.close();
         for (const c of sseClients) c.end();
         sseClients.clear();

@@ -47,7 +47,8 @@ export default {
           code: `import { updateAgySidecarConfig, syncMcpServerConfig } from 'antigravity-sidecar-kit/config';
 
 updateAgySidecarConfig('my-sidecar', true);
-syncMcpServerConfig('my-sidecar-mcp', {
+await syncMcpServerConfig({
+  serverName: 'my-sidecar-mcp',
   command: process.execPath,
   args: ['/abs/path/to/mcp.mjs'],
 });`,
@@ -65,21 +66,21 @@ syncMcpServerConfig('my-sidecar-mcp', {
         ['GLOBAL_SIDECARS_DIR', 'string', 'Path to `~/.gemini/config/sidecars`.'],
         ['CONFIG_JSON_PATH', 'string', 'Path to `~/.gemini/config/config.json`.'],
         ['DEFAULT_CONFIG_PATH', 'string', 'Alias for `CONFIG_JSON_PATH` (`~/.gemini/config/config.json`).'],
-        ['DEFAULT_MCP_CONFIG_PATH', 'string', 'Path to `~/.gemini/antigravity/mcp_config.json`.'],
+        ['DEFAULT_MCP_CONFIG_PATH', 'string', 'Path to `~/.gemini/config/mcp_config.json`.'],
         ['APP_STORAGE_PATH', 'string', 'OS-specific path to Antigravity `app_storage.json` (`%APPDATA%`, `~/Library/Application Support`, or `~/.config`).'],
         ['HANGAR_DATA_DIR', 'string', 'Path to `~/.gemini/hangar`.'],
         ['HANGAR_PACKAGES_DIR', 'string', 'Path to `~/.gemini/hangar/packages` for permanent `_npx` copies.'],
         ['SIDECAR_DATA_ROOT', 'string', 'Default `~/.gemini/antigravity/sidecar_data` root directory.'],
-        ['resolveSidecarDataRoot', 'resolveSidecarDataRoot(env?) -> string', 'Resolves isolated `ANTIGRAVITY_SIDECAR_DATA_ROOT` or `HOME`/`USERPROFILE`-relative `sidecar_data` root.'],
-        ['readJsonSafe', 'readJsonSafe(filePath, fallback = null) -> any', 'Strips leading `\uFEFF` UTF-8 BOM and parses JSON, returning `fallback` when missing or invalid.'],
-        ['readJsonFile', 'readJsonFile(filePath, fallback = null) -> any', 'Alias for `readJsonSafe`.'],
+        ['resolveSidecarDataRoot', 'resolveSidecarDataRoot(env?) -> string', 'Resolves `ANTIGRAVITY_APP_DATA_DIR` / `ANTIGRAVITY_EXECUTABLE_DATA_DIR` or `HOME`/`USERPROFILE`-relative `sidecar_data` root.'],
+        ['readJsonSafe', 'readJsonSafe(filePath, fallback = {}) -> any', 'Strips leading `\uFEFF` UTF-8 BOM and parses JSON, returning `fallback` when missing or invalid.'],
+        ['readJsonFile', 'readJsonFile(filePath, { strict?, fallback? }?) -> any', 'BOM-safe JSON reader returning `fallback` by default or rethrowing parse errors when `strict: true`.'],
         ['writeJsonNoBom', 'writeJsonNoBom(filePath, data) -> void', 'Writes formatted UTF-8 JSON without BOM via atomic sibling temp rename.'],
         ['writeJsonFile', 'writeJsonFile(filePath, data) -> void', 'Alias for `writeJsonNoBom`.'],
         ['writeJsonAtomic', 'writeJsonAtomic(filePath, data, opts?) -> void', 'Atomic temp-file + `renameSync` JSON writer supporting `mode` permissions.'],
         ['updateAgySidecarConfig', 'updateAgySidecarConfig(sidecarId, enabled, configPath?) -> boolean', 'Atomically sets `sidecars[sidecarId].enabled` while preserving `projectId` and refusing to clobber corrupt JSON.'],
-        ['syncMcpServerConfig', 'syncMcpServerConfig(serverName, entryOrNull, mcpConfigPath?) -> boolean', 'Upserts or removes (`null`) a server entry in `mcpServers` inside `mcp_config.json` with plain-object root validation.'],
-        ['writeServerInfo', 'writeServerInfo(sidecarId, info, opts?) -> string', 'Writes runtime `{ port, token, pid }` discovery file under `sidecar_data`.'],
-        ['removeServerInfo', 'removeServerInfo(sidecarId, opts?) -> void', 'Deletes `server_info.json` if owned by the active process.'],
+        ['syncMcpServerConfig', 'syncMcpServerConfig({ serverName, command, args?, env?, enabled?, uninstall?, mcpConfigPath?, callLsRpcFn?, sidecarId? }) -> Promise<{ registered, enabled }>', 'Upserts or removes (`uninstall: true`) a server entry in `mcpServers` inside `mcp_config.json` and refreshes LS MCP state when reachable.'],
+        ['writeServerInfo', 'writeServerInfo(dirOrOpts, opts?) -> string', 'Writes runtime `{ port, token, pid }` discovery file (`0o600`) under `dataDir` or `{ sidecarId, port, token }`.'],
+        ['removeServerInfo', 'removeServerInfo(dirOrOpts) -> void', 'Deletes `server_info.json` under `dataDir` or `{ sidecarId }` on shutdown.'],
       ],
     },
   ],

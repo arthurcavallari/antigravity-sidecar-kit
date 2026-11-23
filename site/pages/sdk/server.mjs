@@ -38,11 +38,12 @@ export default {
           type: 'code',
           lang: 'js',
           label: 'server.mjs',
-          code: `import { createSidecarApp, setupSidecarServer } from 'antigravity-sidecar-kit/server';
+          code: `import { fileURLToPath } from 'node:url';
+import { createSidecarApp, setupSidecarServer } from 'antigravity-sidecar-kit/server';
 
 const app = createSidecarApp({ bodyLimitBytes: 2 * 1024 * 1024 });
 const { sync } = setupSidecarServer(app, {
-  uiDir: new URL('./ui', import.meta.url).pathname,
+  uiDir: fileURLToPath(new URL('./ui', import.meta.url)),
   uiModules: ['core', 'tabs', 'controls', 'surfaces'],
   stateSyncOptions: { sidecarId: 'my-sidecar' },
 });

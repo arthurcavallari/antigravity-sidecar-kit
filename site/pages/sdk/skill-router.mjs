@@ -31,10 +31,11 @@ export default {
           code: `import { compileSkillManifestIndex, routeSkillsForTurn } from 'antigravity-sidecar-kit/skill-router';
 
 const index = compileSkillManifestIndex('./plugin/skills');
-const matches = routeSkillsForTurn(index, {
+const result = routeSkillsForTurn({
+  index,
   prompt: 'Optimize Largest Contentful Paint on the checkout page',
-  files: ['src/pages/checkout.tsx'],
-  commands: ['npm run build'],
+  filePath: 'src/pages/checkout.tsx',
+  bashCommand: 'npm run build',
 });`,
         },
       ],
@@ -48,9 +49,9 @@ const matches = routeSkillsForTurn(index, {
       rows: [
         ['parseSimpleYaml', 'parseSimpleYaml(yamlText) -> object', 'Parses `SKILL.md` YAML frontmatter (scalars, folded `>` / `|` blocks, lists, and nested maps) with zero external packages.'],
         ['compileSkillManifestIndex', 'compileSkillManifestIndex(skillsDirOrList) -> SkillIndex', 'Scans `SKILL.md` files and compiles keyword, ReDoS-checked regex, file-glob, and CLI-command trigger tables.'],
-        ['routeSkillsForTurn', 'routeSkillsForTurn(index, turnContext, opts?) -> RankedMatch[]', 'Scores `prompt`, touched `files`, and `commands` against `index` and returns ranked matching skills above threshold.'],
-        ['routeSkills', 'routeSkills(index, turnContext, opts?) -> RankedMatch[]', 'Alias for `routeSkillsForTurn`.'],
-        ['scorePromptSignals', 'scorePromptSignals(skillEntry, turnContext) -> { score, matchedSignals }', 'Computes deterministic weighted signal score for a single compiled skill entry.'],
+        ['routeSkillsForTurn', 'routeSkillsForTurn({ index, prompt?, filePath?, fileContent?, bashCommand?, toolInput?, sessionStore?, maxSkills?, maxBytes? }) -> RouteResult', 'Scores turn signals against `index` and returns `{ injectedSkills, matchedSkills, ... }` within budget limits.'],
+        ['routeSkills', 'routeSkills(opts) -> RouteResult', 'Alias for `routeSkillsForTurn`.'],
+        ['scorePromptSignals', 'scorePromptSignals(promptText, promptSignals?) -> { score, matched }', 'Computes deterministic weighted keyword/intent/regex signal score against `promptText`.'],
         ['splitBashCommands', 'splitBashCommands(commandLine) -> string[]', 'Splits compound shell pipelines (`&&`, `||`, `;`, `|`) while respecting single/double quotes so per-command triggers match accurately.'],
         ['globToRegExp', 'globToRegExp(globPattern) -> RegExp', 'Compiles `*`, `**`, and `?` path globs into linear-time regular expressions.'],
         ['globToRegex', 'globToRegex(globPattern) -> RegExp', 'Alias for `globToRegExp`.'],
