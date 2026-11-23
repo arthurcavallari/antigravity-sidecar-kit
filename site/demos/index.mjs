@@ -14,6 +14,12 @@ export const DEMO_FILES = Object.freeze([
   'themes-and-tokens.js',
   'icons.js',
   'tagged-jsx.js',
+  'tabs.js',
+  'toggle-group.js',
+  'buttons.js',
+  'switch.js',
+  'inputs-and-select.js',
+  'layout-and-split-sash.js',
 ]);
 
 export function buildDocsDemosJs(files = DEMO_FILES) {
