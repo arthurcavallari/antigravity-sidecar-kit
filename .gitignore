@@ -5,6 +5,8 @@ npm-debug.log*
 .env
 .env.*
 coverage/
+dist/
+.superpowers/
 tmp/
 .idea/
 .vscode/
