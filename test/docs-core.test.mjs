@@ -18,12 +18,12 @@ const SAMPLE_PAGES = [
     id: 'overview',
     route: '/',
     section: 'Getting Started',
-    title: 'Overview',
+    title: 'Overview (`agy-kit`)',
     description: 'Zero-dependency SDK and UI toolkit.',
     sections: [
       {
         id: 'options',
-        heading: 'Options',
+        heading: 'Options (`--yes`)',
         blocks: [
           { type: 'p', text: 'First options section.' },
           { type: 'code', lang: 'bash', label: 'Terminal', code: 'npm create agy' },
@@ -152,6 +152,11 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.match(rootHtml, /<meta name="color-scheme" content="light dark">/);
       assert.match(rootHtml, /<body[^>]*data-newux-theme="onyx"/);
       assert.match(rootHtml, /<dialog[^>]*id="docs-search-dialog"[^>]*closedby="any"/);
+      assert.match(rootHtml, /id="docs-search-input"/);
+      assert.match(rootHtml, /<title>Overview \(agy-kit\) — Antigravity Sidecar Kit<\/title>/);
+      assert.doesNotMatch(rootHtml, /class="docs-nav-link"[^>]*>[^<]*`/);
+      assert.doesNotMatch(rootHtml, /class="docs-toc-link"[^>]*>[^<]*`/);
+      assert.match(rootHtml, /<h1 class="docs-h1">Overview \(<code class="docs-inline-code">agy-kit<\/code>\)<\/h1>/);
       assert.doesNotMatch(rootHtml, /<dialog[^>]*role="dialog"/);
       assert.doesNotMatch(rootHtml, /<dialog[^>]*aria-modal=/);
       assert.match(rootHtml, /<div tabindex="0" role="region" aria-labelledby="agy-tab-strip-api"/);
@@ -244,7 +249,9 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
 
       assert.ok(doc.querySelector('.mounted-marker'), 'demo mounter executed');
 
-      // Theme & contrast & Onyx controls work without storage
+      // Theme & contrast & Onyx controls work without storage and clear stale Onyx inline vars
+      assert.equal(doc.documentElement.style.getPropertyValue('--onyx-frame'), '#0D0D11');
+      assert.equal(doc.documentElement.style.getPropertyValue('--nux-radius-pill'), '9999px');
       const themeSelect = doc.querySelector('[data-docs-theme-select]');
       for (const opt of themeSelect.querySelectorAll('option')) {
         if (opt.getAttribute('value') === 'light::Catppuccin') opt.setAttribute('selected', '');
@@ -252,6 +259,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       }
       themeSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
       assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
+      assert.equal(doc.documentElement.style.getPropertyValue('--onyx-frame'), '');
       assert.equal(doc.querySelector('meta[name="color-scheme"]').getAttribute('content'), 'light');
 
       const hcBtn = doc.querySelector('[data-docs-contrast-toggle]');
@@ -261,6 +269,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       const onyxBtn = doc.querySelector('[data-docs-onyx-toggle]');
       onyxBtn.click();
       assert.equal(doc.body.hasAttribute('data-newux-theme'), false);
+      assert.equal(doc.documentElement.style.getPropertyValue('--nux-radius-pill'), '');
 
       // Width toggle updates demo viewport data-width
       const auxBtn = doc.querySelector('[data-demo-width="aux"]');

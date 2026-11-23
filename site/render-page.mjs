@@ -11,6 +11,7 @@ import {
   renderResponsiveTable,
   renderSectionBlocks,
   slugifyHeading,
+  stripBackticks,
 } from './render-blocks.mjs';
 
 export { slugifyHeading };
@@ -44,7 +45,7 @@ function renderSidebarNav(pages, currentPage, rootPrefix) {
         const isCurrent = item.route === currentPage.route;
         const aria = isCurrent ? ' aria-current="page"' : '';
         const href = routeToRelHref(rootPrefix, item.route);
-        return `<li><a class="docs-nav-link" href="${escHtml(href)}"${aria}>${escHtml(item.title)}</a></li>`;
+        return `<li><a class="docs-nav-link" href="${escHtml(href)}"${aria}>${escHtml(stripBackticks(item.title))}</a></li>`;
       })
       .join('\n');
     chunks.push(
@@ -82,10 +83,12 @@ const HEAD_BOOTSTRAP_JS = `(function(){
     root.setAttribute('data-follow-host', 'true');
     var key = mode + '::' + preset + '::' + contrast;
     var entry = window.AGY_DOCS_THEMES && window.AGY_DOCS_THEMES[key];
+    var onyxOn = !prefs || prefs.onyx !== false;
     if (entry && entry.cssVariables) {
       var vars = entry.cssVariables;
       var names = Object.keys(vars);
       for (var i = 0; i < names.length; i++) {
+        if (!onyxOn && names[i].indexOf('--nux-radius-') === 0) continue;
         root.style.setProperty(names[i], vars[names[i]]);
       }
     }
@@ -109,11 +112,11 @@ export function renderPageHtml(page, ctx = {}) {
   const headings = [];
   const searchEntries = [
     {
-      title: page.title,
+      title: stripBackticks(page.title),
       section: page.section || 'Documentation',
       route: page.route,
       hash: '',
-      summary: page.description || '',
+      summary: stripBackticks(page.description || ''),
       tokens: [
         page.title,
         ...(page.uiModules || []),
@@ -131,11 +134,11 @@ export function renderPageHtml(page, ctx = {}) {
     const hid = slugifyHeading(demo.id || demo.heading, seenSlugs);
     headings.push({ id: hid, text: demo.heading });
     searchEntries.push({
-      title: `${page.title} — ${demo.heading}`,
+      title: `${stripBackticks(page.title)} — ${stripBackticks(demo.heading)}`,
       section: page.section || 'Components',
       route: page.route,
       hash: `#${hid}`,
-      summary: demo.description || '',
+      summary: stripBackticks(demo.description || ''),
       tokens: `${page.title} ${demo.heading}`,
     });
     bodyParts.push(renderDemoCard(demo, hid));
@@ -145,15 +148,15 @@ export function renderPageHtml(page, ctx = {}) {
     const hid = slugifyHeading(sec.id || sec.heading, seenSlugs);
     headings.push({ id: hid, text: sec.heading });
     searchEntries.push({
-      title: `${page.title} — ${sec.heading}`,
+      title: `${stripBackticks(page.title)} — ${stripBackticks(sec.heading)}`,
       section: page.section || 'Documentation',
       route: page.route,
       hash: `#${hid}`,
-      summary: sec.blocks?.find((b) => b.type === 'p')?.text || '',
+      summary: stripBackticks(sec.blocks?.find((b) => b.type === 'p')?.text || ''),
       tokens: `${page.title} ${sec.heading}`,
     });
     bodyParts.push(
-      `<section class="docs-section" id="${escHtml(hid)}">\n  <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(hid)}">${escHtml(sec.heading)}</a></h2>\n${renderSectionBlocks(sec.blocks, hid)}\n</section>`
+      `<section class="docs-section" id="${escHtml(hid)}">\n  <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(hid)}">${formatInlineText(sec.heading)}</a></h2>\n${renderSectionBlocks(sec.blocks, hid)}\n</section>`
     );
   }
 
@@ -162,7 +165,7 @@ export function renderPageHtml(page, ctx = {}) {
     headings.push({ id: hid, text: tbl.heading });
     const rowTokens = (tbl.rows || []).map((r) => r[0]).join(' ');
     searchEntries.push({
-      title: `${page.title} — ${tbl.heading}`,
+      title: `${stripBackticks(page.title)} — ${stripBackticks(tbl.heading)}`,
       section: page.section || 'API Reference',
       route: page.route,
       hash: `#${hid}`,
@@ -170,7 +173,7 @@ export function renderPageHtml(page, ctx = {}) {
       tokens: `${page.title} ${tbl.heading} ${rowTokens}`,
     });
     bodyParts.push(
-      `<section class="docs-section" id="${escHtml(hid)}">\n  <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(hid)}">${escHtml(tbl.heading)}</a></h2>\n${renderResponsiveTable(tbl, hid)}\n</section>`
+      `<section class="docs-section" id="${escHtml(hid)}">\n  <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(hid)}">${formatInlineText(tbl.heading)}</a></h2>\n${renderResponsiveTable(tbl, hid)}\n</section>`
     );
   }
 
@@ -198,10 +201,10 @@ export function renderPageHtml(page, ctx = {}) {
       ? [
           '<nav class="docs-pager" aria-label="Pagination">',
           prevPage
-            ? `  <a class="agy-card docs-pager-link" href="${escHtml(routeToRelHref(rootPrefix, prevPage.route))}"><span class="docs-pager-dir">Previous</span><span class="docs-pager-title">${escHtml(prevPage.title)}</span></a>`
+            ? `  <a class="agy-card docs-pager-link" href="${escHtml(routeToRelHref(rootPrefix, prevPage.route))}"><span class="docs-pager-dir">Previous</span><span class="docs-pager-title">${escHtml(stripBackticks(prevPage.title))}</span></a>`
             : '  <span></span>',
           nextPage
-            ? `  <a class="agy-card docs-pager-link is-next" href="${escHtml(routeToRelHref(rootPrefix, nextPage.route))}"><span class="docs-pager-dir">Next</span><span class="docs-pager-title">${escHtml(nextPage.title)}</span></a>`
+            ? `  <a class="agy-card docs-pager-link is-next" href="${escHtml(routeToRelHref(rootPrefix, nextPage.route))}"><span class="docs-pager-dir">Next</span><span class="docs-pager-title">${escHtml(stripBackticks(nextPage.title))}</span></a>`
             : '  <span></span>',
           '</nav>',
         ].join('\n')
@@ -209,7 +212,7 @@ export function renderPageHtml(page, ctx = {}) {
 
   const tocHtml = headings.length
     ? `<div class="docs-toc-heading">On this page</div><ul class="docs-toc-list">${headings
-        .map((h) => `<li><a class="docs-toc-link" href="#${escHtml(h.id)}">${escHtml(h.text)}</a></li>`)
+        .map((h) => `<li><a class="docs-toc-link" href="#${escHtml(h.id)}">${escHtml(stripBackticks(h.text))}</a></li>`)
         .join('')}</ul>`
     : '';
 
@@ -224,7 +227,7 @@ export function renderPageHtml(page, ctx = {}) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>${escHtml(page.title)} — Antigravity Sidecar Kit</title>
+  <title>${escHtml(stripBackticks(page.title))} — Antigravity Sidecar Kit</title>
   <meta name="description" content="${escHtml(page.description || '')}">
   <script src="${rootPrefix}assets/themes.js"></script>
   <script>${HEAD_BOOTSTRAP_JS}</script>
@@ -265,7 +268,7 @@ export function renderPageHtml(page, ctx = {}) {
     <main class="docs-main" id="main-content">
       <div class="docs-hero">
         <div class="docs-eyebrow">${escHtml(page.section || 'Documentation')}</div>
-        <h1 class="docs-h1">${escHtml(page.title)}</h1>
+        <h1 class="docs-h1">${formatInlineText(page.title)}</h1>
         <p class="docs-lead">${formatInlineText(page.description || '')}</p>
         ${badgesHtml ? `<div class="docs-badges">${badgesHtml}</div>` : ''}
       </div>
@@ -278,7 +281,8 @@ ${pagerHtml}
     <div class="docs-search-modal-head">
       <h2 id="docs-search-title" class="docs-sr-only">Search Documentation</h2>
       <div class="agy-search-box">
-        <input type="search" class="agy-search-input" data-docs-search-input placeholder="Search components, custom elements, CSS classes, or SDK exports..." autocomplete="off" autofocus>
+        <label class="docs-sr-only" for="docs-search-input">Search Documentation</label>
+        <input type="search" id="docs-search-input" class="agy-search-input" data-docs-search-input placeholder="Search components, custom elements, CSS classes, or SDK exports..." autocomplete="off" autofocus>
       </div>
       <form method="dialog"><button type="submit" class="agy-btn agy-btn-xs agy-btn-ghost">Esc</button></form>
     </div>

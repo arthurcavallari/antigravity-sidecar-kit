@@ -16,6 +16,10 @@ export function slugifyHeading(text, seen = new Map()) {
   return count === 0 ? base : `${base}-${count + 1}`;
 }
 
+export function stripBackticks(rawText) {
+  return String(rawText ?? '').replace(/`([^`]+)`/g, '$1');
+}
+
 export function formatInlineText(rawText) {
   const src = String(rawText ?? '');
   const parts = src.split(/(`[^`]+`)/g);
@@ -61,7 +65,7 @@ export function renderDemoCard(demo, headingId) {
   const snippetTabs = snippets
     .map((s, idx) => {
       const active = idx === 0;
-      return `<button type="button" role="tab" class="agy-tab${active ? ' active' : ''}" aria-selected="${active ? 'true' : 'false'}" data-snippet-tab="${idx}"><span class="agy-tab-label">${escHtml(s.label)}</span></button>`;
+      return `<button type="button" role="tab" class="agy-tab${active ? ' active' : ''}" aria-selected="${active ? 'true' : 'false'}" data-snippet-tab="${idx}"><span class="agy-tab-label">${escHtml(stripBackticks(s.label))}</span></button>`;
     })
     .join('');
 
@@ -93,7 +97,7 @@ export function renderDemoCard(demo, headingId) {
     `<section class="docs-demo-card" id="${escHtml(headingId)}" data-demo-card>`,
     '  <div class="docs-demo-header">',
     '    <div class="docs-demo-heading-group">',
-    `      <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(headingId)}">${escHtml(demo.heading)}</a></h2>`,
+    `      <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(headingId)}">${formatInlineText(demo.heading)}</a></h2>`,
     demo.description ? `      <p class="docs-demo-desc">${formatInlineText(demo.description)}</p>` : '',
     '    </div>',
     `    <div class="agy-toggle-group docs-width-switcher" role="group" aria-label="Preview pane width">${widthButtons}</div>`,
@@ -168,7 +172,7 @@ export function renderSectionBlocks(blocks = [], sectionId = 'sec') {
       }
       if (b.type === 'table') {
         const tblId = `${sectionId}-tbl-${idx + 1}`;
-        const cap = b.heading ? `<h3 class="docs-h3" id="${escHtml(tblId)}">${escHtml(b.heading)}</h3>` : `<span id="${escHtml(tblId)}" class="docs-sr-only">Table</span>`;
+        const cap = b.heading ? `<h3 class="docs-h3" id="${escHtml(tblId)}">${formatInlineText(b.heading)}</h3>` : `<span id="${escHtml(tblId)}" class="docs-sr-only">Table</span>`;
         return `${cap}\n${renderResponsiveTable(b, tblId)}`;
       }
       return '';

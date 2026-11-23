@@ -73,6 +73,12 @@ dialog::backdrop {
   flex-shrink: 0;
 }
 
+.docs-header-right .agy-btn[aria-pressed='true'] {
+  background: var(--agy-accent-soft);
+  border-color: var(--agy-accent);
+  color: var(--agy-ink);
+}
+
 .docs-header-center {
   display: flex;
   justify-content: center;

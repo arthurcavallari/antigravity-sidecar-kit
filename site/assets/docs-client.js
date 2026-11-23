@@ -3,6 +3,18 @@
   if (!doc) return;
 
   const STORAGE_KEY = 'agy-docs-prefs';
+  const ONYX_EXTRA_KEYS = [
+    '--onyx-frame',
+    '--onyx-well',
+    '--onyx-raised',
+    '--onyx-selected',
+    '--onyx-key',
+    '--nux-radius-md',
+    '--nux-radius-lg',
+    '--nux-radius-xl',
+    '--nux-radius-2xl',
+    '--nux-radius-pill',
+  ];
 
   function readSavedPrefs() {
     try {
@@ -46,10 +58,14 @@
     if (root) {
       root.setAttribute('data-theme', state.mode);
       root.setAttribute('data-follow-host', 'true');
+      for (const k of ONYX_EXTRA_KEYS) {
+        root.style.removeProperty?.(k);
+      }
       const key = `${state.mode}::${state.preset}::${state.contrast}`;
       const entry = win.AGY_DOCS_THEMES?.[key];
       if (entry?.cssVariables) {
         for (const [k, v] of Object.entries(entry.cssVariables)) {
+          if (!state.onyx && k.startsWith('--nux-radius-')) continue;
           root.style.setProperty(k, v);
         }
       }

@@ -99,7 +99,7 @@
   margin: 0;
   padding: 12px 14px;
   overflow-x: auto;
-  background: var(--onyx-frame, var(--agy-sunken));
+  background: var(--agy-sunken);
   font-family: var(--agy-font-mono);
   font-size: 12.5px;
   line-height: 1.55;
@@ -153,7 +153,12 @@
   padding: 8px 12px;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
   border-bottom: 1px solid var(--agy-rule);
+}
+
+.docs-table th[scope='row'] .docs-api-name {
+  white-space: nowrap;
 }
 
 .docs-table thead th {
@@ -170,12 +175,7 @@
 }
 
 @container (width < 560px) {
-  .docs-table,
-  .docs-table thead,
-  .docs-table tbody,
-  .docs-table tr,
-  .docs-table th,
-  .docs-table td {
+  :is(.docs-table, .docs-table thead, .docs-table tbody, .docs-table tr, .docs-table th, .docs-table td) {
     display: block;
   }
 

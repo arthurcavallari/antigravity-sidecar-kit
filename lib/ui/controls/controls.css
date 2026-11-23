@@ -148,7 +148,7 @@
   color: var(--secondary-foreground, var(--agy-ink-soft));
 }
 
-:is(.agy-btn-outline, .agy-btn.outline):is(:hover, :focus-visible):not(:disabled) {
+:is(.agy-btn-outline, .agy-btn.outline):is(:hover, :focus-visible, .active, [aria-pressed="true"]):not(:disabled) {
   background: var(--agy-control);
   color: var(--agy-ink);
 }
