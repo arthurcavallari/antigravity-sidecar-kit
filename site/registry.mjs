@@ -31,6 +31,15 @@ import sdkRpcPage from './pages/sdk/rpc.mjs';
 import sdkThemePage from './pages/sdk/theme.mjs';
 import sdkConfigPage from './pages/sdk/config.mjs';
 import sdkSetupPage from './pages/sdk/setup.mjs';
+import sdkWorkspacePage from './pages/sdk/workspace.mjs';
+import sdkLifecyclePage from './pages/sdk/lifecycle.mjs';
+import sdkScaffolderPage from './pages/sdk/scaffolder.mjs';
+import sdkLauncherPage from './pages/sdk/launcher.mjs';
+import sdkValidatorPage from './pages/sdk/validator.mjs';
+import sdkHooksPage from './pages/sdk/hooks.mjs';
+import sdkSkillRouterPage from './pages/sdk/skill-router.mjs';
+import sdkBinaryStreamPage from './pages/sdk/binary-stream.mjs';
+import sdkModelsPage from './pages/sdk/models.mjs';
 
 export const NAV_SECTIONS = Object.freeze([
   'Getting Started',
@@ -69,4 +78,13 @@ export const PAGES = Object.freeze([
   sdkUiPage,
   sdkConfigPage,
   sdkSetupPage,
+  sdkWorkspacePage,
+  sdkLifecyclePage,
+  sdkScaffolderPage,
+  sdkLauncherPage,
+  sdkValidatorPage,
+  sdkHooksPage,
+  sdkSkillRouterPage,
+  sdkBinaryStreamPage,
+  sdkModelsPage,
 ]);
