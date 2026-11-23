@@ -9,7 +9,12 @@ import vm from 'node:vm';
 
 const DEMOS_DIR = dirname(fileURLToPath(import.meta.url));
 
-export const DEMO_FILES = Object.freeze([]);
+export const DEMO_FILES = Object.freeze([
+  'mosaic.js',
+  'themes-and-tokens.js',
+  'icons.js',
+  'tagged-jsx.js',
+]);
 
 export function buildDocsDemosJs(files = DEMO_FILES) {
   const chunks = [
