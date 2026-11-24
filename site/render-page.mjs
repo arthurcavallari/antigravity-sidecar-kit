@@ -158,7 +158,7 @@ export function renderPageHtml(page, ctx = {}) {
       tokens: `${page.title} ${sec.heading}`,
     });
     bodyParts.push(
-      `<section class="docs-section" id="${escHtml(hid)}">\n  <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(hid)}">${formatInlineText(sec.heading)}</a></h2>\n${renderSectionBlocks(sec.blocks, hid)}\n</section>`
+      `<section class="docs-section" id="${escHtml(hid)}">\n  <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(hid)}">${formatInlineText(sec.heading)}</a></h2>\n${renderSectionBlocks(sec.blocks, hid, rootPrefix)}\n</section>`
     );
   }
 

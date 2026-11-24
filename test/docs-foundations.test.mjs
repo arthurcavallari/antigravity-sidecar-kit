@@ -31,6 +31,14 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
         assert.ok(html.length > 500, `${relFile} non-empty`);
       }
 
+      const rootHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+      assert.doesNotMatch(rootHtml, /docs-demo-card/, 'Overview page avoids demo-card chrome');
+      assert.match(rootHtml, /id="quick-start"/);
+      assert.match(rootHtml, /id="component-catalog"/);
+      assert.match(rootHtml, /id="sdk-modules"/);
+      assert.match(rootHtml, /<article class="agy-card docs-gallery-card">/);
+      assert.match(rootHtml, /<a class="docs-card-link" href="\.\/components\/tabs\/index\.html">/);
+
       const archHtml = readFileSync(join(outDir, 'getting-started/archetypes/index.html'), 'utf8');
       for (const arch of ARCHETYPES) {
         assert.ok(archHtml.includes(arch), `archetype ${arch} documented`);
@@ -96,12 +104,32 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
       },
     };
 
-    for (const demoId of ['hero-mosaic', 'themes-matrix', 'themes-tokens-live', 'icons-gallery', 'jsx-reactive-list']) {
+    for (const demoId of ['themes-matrix', 'themes-tokens-live', 'icons-gallery', 'jsx-reactive-list']) {
       assert.equal(typeof demos[demoId], 'function', `demo ${demoId} registered`);
       const stage = doc.createElement('div');
       doc.body.appendChild(stage);
       demos[demoId](stage, ctx);
       assert.ok(stage.childNodes.length > 0, `demo ${demoId} rendered DOM children`);
+    }
+
+    const gallery = win.AgyDocsGallery || {};
+    const expectedGalleryIds = [
+      'preview-tabs',
+      'preview-toggle-group',
+      'preview-buttons',
+      'preview-switch',
+      'preview-inputs',
+      'preview-cards-badges',
+      'preview-overlays',
+      'preview-banners',
+      'preview-layout-icons',
+    ];
+    for (const gid of expectedGalleryIds) {
+      assert.equal(typeof gallery[gid], 'function', `gallery preview ${gid} registered`);
+      const previewEl = doc.createElement('div');
+      doc.body.appendChild(previewEl);
+      gallery[gid](previewEl, ctx);
+      assert.ok(previewEl.childNodes.length > 0, `gallery preview ${gid} rendered live AgyUI DOM`);
     }
 
     // Clicking a theme swatch calls applyPrefs

@@ -1,75 +1,127 @@
 (function (win) {
-  const demos = (win.AgyDocsDemos = win.AgyDocsDemos || {});
+  const gallery = (win.AgyDocsGallery = win.AgyDocsGallery || {});
 
-  demos['hero-mosaic'] = function mountHeroMosaic(stageEl, { AgyUI }) {
+  gallery['preview-tabs'] = function mountPreviewTabs(elRoot, { AgyUI }) {
     if (!AgyUI) return;
-    const { html, el, reconcileTabStrip } = AgyUI;
-    let activeTab = 'overview';
-    let autoReload = true;
-
-    const strip = el('div', { className: 'agy-tab-strip' });
-    const body = el('div', { style: { marginTop: '10px' } });
-
+    let activeId = 'overview';
+    const strip = AgyUI.el('div', { className: 'agy-tab-strip' });
     const tabs = [
-      { id: 'overview', label: 'Sidecar Status', icon: 'overview', active: true },
-      { id: 'mcp', label: 'MCP Tools', icon: 'extension', badge: '3', active: false },
-      { id: 'logs', label: 'Daemon Logs', icon: 'terminal', isPinned: true, active: false },
+      { id: 'overview', label: 'Overview', icon: 'overview', active: true },
+      { id: 'mcp', label: 'MCP', badge: '3', active: false },
+      { id: 'logs', label: 'Logs', active: false },
     ];
-
-    function renderPanel() {
+    const render = () => {
       tabs.forEach((t) => {
-        t.active = t.id === activeTab;
+        t.active = t.id === activeId;
       });
-      reconcileTabStrip(strip, tabs, {
+      AgyUI.reconcileTabStrip(strip, tabs, {
         onSelect: (id) => {
-          activeTab = id;
-          renderPanel();
+          activeId = id;
+          render();
         },
       });
-      AgyUI.clear(body);
-      const card = html`<div class="agy-card">
-        <div class="agy-card-header">
-          <div class="agy-card-title">
-            <span class="agy-status-dot running"></span>
-            <span>${activeTab === 'overview' ? 'antigravity-context-monitor' : activeTab === 'mcp' ? 'startStdioMcpBridge' : 'sidecar.log'}</span>
-            <span class="agy-badge running"><span class="agy-badge-dot"></span>Running</span>
-          </div>
-          <div class="agy-card-actions">
-            <agy-switch
-              ?checked=${autoReload}
-              size="sm"
-              title="Auto-sync SSE state"
-              onChange=${(ev) => {
-                autoReload = Boolean(ev.detail?.checked);
-              }}
-            ></agy-switch>
-            <button
-              type="button"
-              class="agy-btn agy-btn-primary agy-btn-xs"
-              onClick=${() => AgyUI.showToast('Sidecar pinged via X-Sidecar-Token', { description: 'Loopback latency: 1.2ms', durationMs: 2400 })}
-            >
-              Ping API
-            </button>
-          </div>
-        </div>
-        <div class="agy-card-desc">
-          ${activeTab === 'overview'
-            ? 'Zero-dependency Auxiliary Pane shell adapting automatically across all 18 Antigravity IDE themes.'
-            : activeTab === 'mcp'
-              ? '3 JSON-RPC tools synced live over SSE and offline atomic state.json fallback.'
-              : '127.0.0.1 loopback server bound with language-server orphan exit guard.'}
-        </div>
-        <div class="agy-card-meta">
-          <span>port: 54120</span>
-          <span>•</span>
-          <span>0 external deps</span>
-        </div>
-      </div>`;
-      body.appendChild(card);
-    }
+    };
+    render();
+    elRoot.appendChild(strip);
+  };
 
-    renderPanel();
-    stageEl.appendChild(strip);
-    stageEl.appendChild(body);
+  gallery['preview-toggle-group'] = function mountPreviewToggleGroup(elRoot, { AgyUI }) {
+    if (!AgyUI) return;
+    const host = AgyUI.el('div');
+    AgyUI.createToggleGroup(
+      host,
+      [
+        { id: 'full', label: 'Full' },
+        { id: 'aux', label: 'Aux 340' },
+        { id: 'side', label: '280px' },
+      ],
+      { activeId: 'aux' }
+    );
+    elRoot.appendChild(host);
+  };
+
+  gallery['preview-buttons'] = function mountPreviewButtons(elRoot, { AgyUI }) {
+    if (!AgyUI) return;
+    elRoot.appendChild(
+      AgyUI.html`<div class="docs-demo-row">
+        <button type="button" class="agy-btn agy-btn-primary agy-btn-xs">Deploy</button>
+        <button type="button" class="agy-btn agy-btn-secondary agy-btn-xs">Inspect</button>
+        <button type="button" class="agy-btn agy-btn-outline agy-btn-xs">Logs</button>
+      </div>`
+    );
+  };
+
+  gallery['preview-switch'] = function mountPreviewSwitch(elRoot, { AgyUI }) {
+    if (!AgyUI) return;
+    let enabled = true;
+    const badge = AgyUI.el('span', { className: 'agy-badge running' }, 'Active');
+    const row = AgyUI.html`<div class="docs-demo-row">
+      <agy-switch
+        checked
+        aria-label="Toggle live sync"
+        onChange=${(ev) => {
+          enabled = Boolean(ev.detail?.checked);
+          badge.className = enabled ? 'agy-badge running' : 'agy-badge';
+          badge.textContent = enabled ? 'Active' : 'Paused';
+        }}
+      ></agy-switch>
+      ${badge}
+    </div>`;
+    elRoot.appendChild(row);
+  };
+
+  gallery['preview-inputs'] = function mountPreviewInputs(elRoot, { AgyUI }) {
+    if (!AgyUI) return;
+    const box = AgyUI.el('div', { className: 'agy-search-box', style: { maxWidth: '210px' } });
+    box.innerHTML = AgyUI.iconSvg('search', 14, 'agy-search-icon');
+    box.appendChild(
+      AgyUI.el('input', {
+        type: 'search',
+        className: 'agy-search-input',
+        placeholder: 'Filter tools...',
+        'aria-label': 'Filter tools preview',
+      })
+    );
+    elRoot.appendChild(box);
+  };
+
+  gallery['preview-cards-badges'] = function mountPreviewCardsBadges(elRoot, { AgyUI }) {
+    if (!AgyUI) return;
+    const row = AgyUI.el('div', { className: 'docs-demo-row' });
+    row.innerHTML = `${AgyUI.formatStatusBadge('running', 'Running')} ${AgyUI.formatStatusBadge('warning', 'Idle')} ${AgyUI.renderCountPill(8)}`;
+    elRoot.appendChild(row);
+  };
+
+  gallery['preview-overlays'] = function mountPreviewOverlays(elRoot, { AgyUI }) {
+    if (!AgyUI) return;
+    elRoot.appendChild(
+      AgyUI.html`<div class="docs-inline-specimen">
+        <div class="agy-toast visible">
+          <div class="agy-toast-content">
+            <div class="agy-toast-title">Snapshot exported</div>
+          </div>
+        </div>
+      </div>`
+    );
+  };
+
+  gallery['preview-banners'] = function mountPreviewBanners(elRoot, { AgyUI }) {
+    if (!AgyUI) return;
+    elRoot.appendChild(
+      AgyUI.html`<div class="agy-banner is-info" style=${{ margin: '0', fontSize: '12px', padding: '6px 10px' }}>
+        <div><strong>Ready:</strong> Loopback synced</div>
+      </div>`
+    );
+  };
+
+  gallery['preview-layout-icons'] = function mountPreviewLayoutIcons(elRoot, { AgyUI }) {
+    if (!AgyUI) return;
+    const bar = AgyUI.el('div', { className: 'agy-toolbar', style: { borderRadius: '8px', border: '1px solid var(--agy-rule)' } });
+    for (const ic of ['terminal', 'extension', 'shield', 'verified']) {
+      const btn = AgyUI.el('button', { type: 'button', className: 'agy-icon-btn', 'aria-label': ic });
+      btn.appendChild(AgyUI.iconEl(ic, 15));
+      bar.appendChild(btn);
+    }
+    elRoot.appendChild(bar);
   };
 })(typeof window !== 'undefined' ? window : globalThis);

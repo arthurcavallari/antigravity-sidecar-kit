@@ -126,13 +126,18 @@
   }
 
   function hydrateDemos() {
+    const ctx = { AgyUI: win.AgyUI, AgyShell: win.AgyShell, getPrefs: () => ({ ...state }), applyPrefs };
     const demos = win.AgyDocsDemos || {};
     for (const stageEl of Array.from(doc.querySelectorAll?.('[data-demo-mount]') || [])) {
       const id = stageEl.getAttribute('data-demo-mount');
       const fn = id ? demos[id] : null;
-      if (typeof fn === 'function') {
-        fn(stageEl, { AgyUI: win.AgyUI, AgyShell: win.AgyShell, getPrefs: () => ({ ...state }), applyPrefs });
-      }
+      if (typeof fn === 'function') fn(stageEl, ctx);
+    }
+    const gallery = win.AgyDocsGallery || {};
+    for (const prevEl of Array.from(doc.querySelectorAll?.('[data-gallery-preview]') || [])) {
+      const id = prevEl.getAttribute('data-gallery-preview');
+      const fn = id ? gallery[id] : null;
+      if (typeof fn === 'function') fn(prevEl, ctx);
     }
   }
 

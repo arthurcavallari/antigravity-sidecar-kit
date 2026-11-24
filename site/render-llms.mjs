@@ -72,6 +72,11 @@ function renderPageMarkdown(page, siteUrl) {
       } else if (block.type === 'table') {
         lines.push(renderMarkdownTable(block.columns || [], block.rows || []));
         lines.push('');
+      } else if (block.type === 'gallery') {
+        for (const item of block.items || []) {
+          lines.push(`- [${item.title}](${joinSiteUrl(siteUrl, item.route)}): ${item.desc}`);
+        }
+        lines.push('');
       }
     }
   }

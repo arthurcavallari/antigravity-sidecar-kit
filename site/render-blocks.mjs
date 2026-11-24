@@ -153,7 +153,38 @@ export function renderResponsiveTable(table, headingId) {
   ].join('\n');
 }
 
-export function renderSectionBlocks(blocks = [], sectionId = 'sec') {
+function toRelHref(rootPrefix, targetRoute = '/') {
+  if (!targetRoute || targetRoute === '/') return `${rootPrefix}index.html`;
+  const clean = String(targetRoute).replace(/^\/+|\/+$/g, '');
+  return `${rootPrefix}${clean}/index.html`;
+}
+
+function renderGalleryBlock(block, rootPrefix = './') {
+  const isComponents = block.variant === 'components';
+  const gridCls = isComponents ? 'docs-gallery-grid' : 'docs-sdk-grid';
+  const cardCls = isComponents ? 'agy-card docs-gallery-card' : 'agy-card docs-sdk-card';
+  const cards = (block.items || [])
+    .map((it) => {
+      const href = toRelHref(rootPrefix, it.route);
+      const media =
+        isComponents && it.previewId
+          ? `  <div class="media docs-gallery-preview" data-gallery-preview="${escHtml(it.previewId)}"></div>`
+          : '';
+      return [
+        `<article class="${cardCls}">`,
+        media,
+        `  <h3 class="docs-gallery-title"><a class="docs-card-link" href="${escHtml(href)}">${formatInlineText(it.title)}</a></h3>`,
+        `  <p class="docs-gallery-desc">${formatInlineText(it.desc)}</p>`,
+        '</article>',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    })
+    .join('\n');
+  return `<div class="${gridCls}">\n${cards}\n</div>`;
+}
+
+export function renderSectionBlocks(blocks = [], sectionId = 'sec', rootPrefix = './') {
   return blocks
     .map((b, idx) => {
       if (b.type === 'p') {
@@ -174,6 +205,9 @@ export function renderSectionBlocks(blocks = [], sectionId = 'sec') {
         const tblId = `${sectionId}-tbl-${idx + 1}`;
         const cap = b.heading ? `<h3 class="docs-h3" id="${escHtml(tblId)}">${formatInlineText(b.heading)}</h3>` : `<span id="${escHtml(tblId)}" class="docs-sr-only">Table</span>`;
         return `${cap}\n${renderResponsiveTable(b, tblId)}`;
+      }
+      if (b.type === 'gallery') {
+        return renderGalleryBlock(b, rootPrefix);
       }
       return '';
     })
