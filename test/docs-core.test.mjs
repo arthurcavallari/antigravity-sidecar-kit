@@ -143,7 +143,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
         siteUrl: 'https://arthurcavallari.github.io/antigravity-sidecar-kit',
       });
       assert.equal(res.pagesBuilt, 3);
-      assert.equal(res.themesCount, 36);
+      assert.equal(res.themesCount, 38);
 
       const rootHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
       const tabsHtml = readFileSync(join(outDir, 'components', 'tabs', 'index.html'), 'utf8');
@@ -270,11 +270,11 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.equal(doc.querySelector('meta[name="color-scheme"]').getAttribute('content'), 'light');
 
       for (const opt of themeSelect.querySelectorAll('option')) {
-        if (opt.getAttribute('value') === 'light::Onyx Light') opt.setAttribute('selected', '');
+        if (opt.getAttribute('value') === 'light::Default Light') opt.setAttribute('selected', '');
         else opt.removeAttribute('selected');
       }
       themeSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
-      assert.equal(doc.body.getAttribute('data-newux-theme'), 'onyx', 'Onyx Light restores data-newux-theme');
+      assert.equal(doc.body.getAttribute('data-newux-theme'), 'onyx', 'Default Light restores data-newux-theme');
       assert.equal(doc.documentElement.style.getPropertyValue('--nux-radius-pill'), '9999px');
 
       const hcBtn = doc.querySelector('[data-docs-contrast-toggle]');

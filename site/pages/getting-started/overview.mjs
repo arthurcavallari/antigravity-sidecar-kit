@@ -143,7 +143,7 @@ npm install antigravity-sidecar-kit`,
             {
               title: 'Host Theme, Config & Setup (`./theme`, `./config`, `./setup`)',
               route: '/sdk/theme/',
-              desc: '18-preset seed resolver, BOM-safe atomic `config.json` updates, and NTFS junction / `npx` installer.',
+              desc: '19-preset seed resolver, BOM-safe atomic `config.json` updates, and NTFS junction / `npx` installer.',
             },
             {
               title: 'Workspace, Lifecycle & Launcher (`./workspace`, `./lifecycle`, `./launcher`)',

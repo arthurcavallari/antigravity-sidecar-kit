@@ -39,6 +39,12 @@
     }
   }
 
+  const normalizePreset = (preset, mode) => {
+    if (preset === 'Onyx Dark') return 'Default Dark';
+    if (preset === 'Onyx Light') return 'Default Light';
+    return preset || (mode === 'light' ? 'Default Light' : 'Default Dark');
+  };
+
   let state = (() => {
     const saved = readSavedPrefs();
     const sysMode = getSystemMode();
@@ -46,7 +52,7 @@
     const mode = pinned && (saved?.mode === 'light' || saved?.mode === 'dark') ? saved.mode : sysMode;
     return {
       mode,
-      preset: pinned && saved?.preset ? saved.preset : mode === 'light' ? 'Onyx Light' : 'Onyx Dark',
+      preset: normalizePreset(pinned ? saved?.preset : '', mode),
       contrast: saved?.contrast === 'high' ? 'high' : 'normal',
       pinned,
     };
@@ -54,7 +60,8 @@
 
   function applyPrefs(next, persist = false) {
     state = { ...state, ...next };
-    const isOnyx = state.preset === 'Onyx Dark' || state.preset === 'Onyx Light';
+    state.preset = normalizePreset(state.preset, state.mode);
+    const isOnyx = state.preset === 'Default Dark' || state.preset === 'Default Light';
     const root = doc.documentElement;
     if (root) {
       root.setAttribute('data-theme', state.mode);
@@ -222,7 +229,7 @@
     sel?.addEventListener?.('change', () => {
       const [mode, preset] = String(sel.value || '').split('::');
       if (mode && preset) {
-        const pinned = mode !== getSystemMode() || preset !== (mode === 'light' ? 'Onyx Light' : 'Onyx Dark');
+        const pinned = mode !== getSystemMode() || preset !== (mode === 'light' ? 'Default Light' : 'Default Dark');
         applyPrefs({ mode, preset, pinned }, true);
       }
     });
@@ -238,7 +245,7 @@
     win.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener?.('change', () => {
       if (!state.pinned) {
         const sys = getSystemMode();
-        applyPrefs({ mode: sys, preset: sys === 'light' ? 'Onyx Light' : 'Onyx Dark' }, false);
+        applyPrefs({ mode: sys, preset: sys === 'light' ? 'Default Light' : 'Default Dark' }, false);
       }
     });
   }

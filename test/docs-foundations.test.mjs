@@ -98,7 +98,7 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
     const ctx = {
       AgyUI: ui,
       AgyShell: {},
-      getPrefs: () => ({ mode: 'dark', preset: 'Onyx Dark', contrast: 'normal', onyx: true }),
+      getPrefs: () => ({ mode: 'dark', preset: 'Default Dark', contrast: 'normal' }),
       applyPrefs: (next) => {
         appliedPreset = next;
       },

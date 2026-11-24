@@ -31,7 +31,7 @@
         vars['--primary'] || '#2F71E3',
       ]);
     }
-    return rows.length ? rows : [['dark', 'Onyx Dark', '#070708', '#FFFFFF', '#2F71E3']];
+    return rows.length ? rows : [['dark', 'Default Dark', '#070708', '#FFFFFF', '#2F71E3']];
   }
 
   demos['themes-matrix'] = function mountThemesMatrix(stageEl, { AgyUI, applyPrefs }) {

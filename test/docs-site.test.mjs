@@ -49,7 +49,7 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
 
   it('enforces 100% render-backed coverage of package.json exports, browser globals, UI modules, elements, icons, themes, archetypes, and CLI commands', async () => {
     assert.equal(buildRes.pagesBuilt, PAGES.length);
-    assert.equal(buildRes.themesCount, 36);
+    assert.equal(buildRes.themesCount, 38);
 
     assert.ok(PAGES.some((p) => p.subpaths?.includes('./cli')), './cli covered in PAGES');
     const importableSubpaths = Object.keys(pkg.exports).filter((s) => s !== './cli');
@@ -184,7 +184,7 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
     const ctx = {
       AgyUI: ui,
       AgyShell: win.AgyShell,
-      getPrefs: () => ({ mode: 'dark', preset: 'Onyx Dark', contrast: 'normal' }),
+      getPrefs: () => ({ mode: 'dark', preset: 'Default Dark', contrast: 'normal' }),
       applyPrefs: () => {},
     };
 

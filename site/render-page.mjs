@@ -63,7 +63,7 @@ function renderThemeOptionsHtml() {
   const darkNames = Object.keys(BUILT_IN_THEMES.dark || {});
   const lightNames = Object.keys(BUILT_IN_THEMES.light || {});
   const darkOpts = darkNames
-    .map((n) => `<option value="dark::${escHtml(n)}"${n === 'Onyx Dark' ? ' selected' : ''}>${escHtml(n)}</option>`)
+    .map((n) => `<option value="dark::${escHtml(n)}"${n === 'Default Dark' ? ' selected' : ''}>${escHtml(n)}</option>`)
     .join('');
   const lightOpts = lightNames
     .map((n) => `<option value="light::${escHtml(n)}">${escHtml(n)}</option>`)
@@ -80,14 +80,15 @@ const HEAD_BOOTSTRAP_JS = `(function(){
     var sysLight = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches;
     var pinned = Boolean(prefs && prefs.pinned);
     var mode = (pinned && (prefs.mode === 'light' || prefs.mode === 'dark')) ? prefs.mode : (sysLight ? 'light' : 'dark');
-    var preset = (pinned && prefs.preset) ? prefs.preset : (mode === 'light' ? 'Onyx Light' : 'Onyx Dark');
+    var rawPreset = (pinned && prefs.preset) ? prefs.preset : (mode === 'light' ? 'Default Light' : 'Default Dark');
+    var preset = rawPreset === 'Onyx Dark' ? 'Default Dark' : (rawPreset === 'Onyx Light' ? 'Default Light' : rawPreset);
     var contrast = (prefs && prefs.contrast === 'high') ? 'high' : 'normal';
     if (meta) meta.setAttribute('content', pinned ? mode : 'light dark');
     var root = document.documentElement;
     root.setAttribute('data-theme', mode);
     root.setAttribute('data-follow-host', 'true');
     var key = mode + '::' + preset + '::' + contrast;
-    window.__agyInitialOnyx = (preset === 'Onyx Dark' || preset === 'Onyx Light');
+    window.__agyInitialOnyx = (preset === 'Default Dark' || preset === 'Default Light');
     var entry = window.AGY_DOCS_THEMES && window.AGY_DOCS_THEMES[key];
     if (entry && entry.cssVariables) {
       var vars = entry.cssVariables;

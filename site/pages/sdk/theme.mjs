@@ -47,7 +47,7 @@ const layeredCss = await fetchHostStylesheet({ lsAddress: '127.0.0.1:51234' });`
       heading: 'Exports (`antigravity-sidecar-kit/theme`)',
       columns: ['Symbol', 'Signature / Type', 'Description'],
       rows: [
-        ['BUILT_IN_THEMES', 'Readonly<{ light: Record<string, Seeds>, dark: Record<string, Seeds> }>', 'Frozen seed definitions for all 18 Antigravity IDE presets (7 light, 11 dark).'],
+        ['BUILT_IN_THEMES', 'Readonly<{ light: Record<string, Seeds>, dark: Record<string, Seeds> }>', 'Frozen seed definitions for all 19 Antigravity IDE presets (7 light, 12 dark).'],
         ['ONYX_THEME_TOKENS', 'Readonly<{ light: { normal, high }, dark: { normal, high } }>', 'Exact Antigravity Onyx token maps across light/dark and normal/high contrast modes.'],
         ['resolveHostTheme', 'resolveHostTheme(input?, appStoragePath?) -> ThemePayload', 'Resolves `themeMode`, preset/custom seeds, `jetski.contrast`, and `jetski.fontSize` into Hangar `cssVariables` and Context Monitor `vars`.'],
         ['readHostContrast', 'readHostContrast(storagePath?) -> 1 | 2', 'Reads `"jetski.contrast"` from `app_storage.json` with file-descriptor `mtimeMs` caching (`1` normal, `2` high).'],

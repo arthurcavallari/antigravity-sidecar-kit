@@ -50,7 +50,7 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
 
     const dark = resolveHostTheme({ themeMode: 2 });
     assert.ok(dark.luminance < 0.02);
-    assert.equal(dark.theme, 'Onyx Dark');
+    assert.equal(dark.theme, 'Default Dark');
     assert.equal(dark.cssVariables['--agy-ink-soft'], 'color-mix(in srgb, #FFFFFF 88%, #070708)');
     assert.equal(dark.cssVariables['--agy-canvas'], '#070708');
     assert.equal(dark.cssVariables['--link'], '#6a9fcb');
@@ -63,7 +63,7 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     assert.equal(darkDefault.mode, 'dark');
     assert.equal(darkDefault.themeType, 'dark');
     assert.equal(darkDefault.contrast, 'normal');
-    assert.equal(darkDefault.theme, 'Onyx Dark');
+    assert.equal(darkDefault.theme, 'Default Dark');
     assert.equal(darkDefault.vars['--cm-bg'], '#070708');
     assert.equal(darkDefault.vars['--cm-text'], '#FFFFFF');
     assert.equal(darkDefault.vars['--cm-accent'], '#2F71E3');
@@ -101,17 +101,43 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     }
   });
 
-  it('maintains >= 4.6:1 WCAG contrast on 88% --agy-ink-soft across all built-in Antigravity 2.29.0 presets and Onyx tokens', () => {
-    const mix88 = (fgHex, bgHex) => {
+  it('maintains >= 4.6:1 WCAG contrast on --agy-ink-soft across all 19 built-in Antigravity 2.34.0 presets and Onyx tokens', () => {
+    const evalInkSoftRgb = (expr, fgHex, bgHex) => {
+      const m = String(expr).match(/(\d+(?:\.\d+)?)%/);
+      const w = m ? Number(m[1]) / 100 : 1;
       const fg = parseCssColor(fgHex);
       const bg = parseCssColor(bgHex);
-      return fg.map((c, i) => Math.round(c * 0.88 + bg[i] * 0.12));
+      return fg.map((c, i) => Math.round(c * w + bg[i] * (1 - w)));
     };
     const contrastRatio = (rgbA, rgbB) => {
       const l1 = computeRelativeLuminance(rgbA);
       const l2 = computeRelativeLuminance(rgbB);
       return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
     };
+
+    assert.deepEqual(Object.keys(BUILT_IN_THEMES.dark), [
+      'Default Dark',
+      'Legacy Dark',
+      'Catppuccin',
+      'Dracula',
+      'Everforest',
+      'Gruvbox Material',
+      'Monokai',
+      'Nord',
+      'One Dark Pro',
+      'Tokyo Night',
+      'Solarized Dark',
+      'Vesper',
+    ]);
+    assert.deepEqual(Object.keys(BUILT_IN_THEMES.light), [
+      'Default Light',
+      'Legacy Light',
+      'Catppuccin',
+      'Everforest',
+      'Gruvbox Material',
+      'One Light',
+      'Solarized Light',
+    ]);
 
     for (const [mode, table] of Object.entries(BUILT_IN_THEMES)) {
       const themeMode = mode === 'light' ? 'THEME_MODE_LIGHT' : 'THEME_MODE_DARK';
@@ -122,9 +148,9 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
         assert.equal(res.cssVariables['--background'], seeds.background);
         assert.equal(res.cssVariables['--foreground'], seeds.foregroundOverride);
         assert.equal(res.cssVariables['--primary'], seeds.primary);
-        const inkSoftRgb = mix88(seeds.foregroundOverride, seeds.background);
+        const inkSoftRgb = evalInkSoftRgb(res.cssVariables['--agy-ink-soft'], seeds.foregroundOverride, seeds.background);
         const ratio = contrastRatio(inkSoftRgb, parseCssColor(seeds.background));
-        assert.ok(ratio >= 4.6, `${mode}/${presetName} 88% ink-soft contrast ${ratio.toFixed(2)}:1 must be >= 4.6:1`);
+        assert.ok(ratio >= 4.6, `${mode}/${presetName} --agy-ink-soft contrast ${ratio.toFixed(2)}:1 must be >= 4.6:1`);
       }
     }
 
@@ -223,10 +249,19 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
         'jetski.contrast': '2',
       });
       const defaultDarkOnyx = resolveHostTheme({ themeMode: 'THEME_MODE_DARK' }, storagePath);
-      assert.equal(defaultDarkOnyx.theme, 'Onyx Dark');
+      assert.equal(defaultDarkOnyx.theme, 'Default Dark');
       assert.equal(defaultDarkOnyx.contrast, 'high');
       assert.equal(defaultDarkOnyx.cssVariables['--background'], '#050507');
       assert.equal(defaultDarkOnyx.cssVariables['--secondary-foreground'], '#EAEBF1');
+
+      const everforestDark = resolveHostTheme({ themeMode: 2, preset: 'Everforest' });
+      assert.equal(everforestDark.cssVariables['--background'], '#2d353b');
+      assert.equal(everforestDark.cssVariables['--primary-foreground'], '#232a2e');
+      assert.equal(everforestDark.cssVariables['--code-foreground'], '#a7c080');
+
+      const nordDark = resolveHostTheme({ themeMode: 2, preset: 'Nord' });
+      assert.equal(nordDark.cssVariables['--background'], '#2E3440');
+      assert.equal(nordDark.cssVariables['--primary-foreground'], '#2E3440');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

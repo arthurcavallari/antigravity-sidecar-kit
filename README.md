@@ -12,7 +12,7 @@
 
 > Zero-dependency SDK, interactive UI component library (`AgyUI`), archetype scaffolder (`create-agy`), and packaging CLI for **Google Antigravity** Auxiliary Pane sidecars and native plugins.
 
-- **Interactive Component & SDK Documentation:** [**arthurcavallari.github.io/antigravity-sidecar-kit**](https://arthurcavallari.github.io/antigravity-sidecar-kit/) — live `AgyUI` component demos, 18 Antigravity IDE theme presets (`Normal` & `High Contrast`), `Aux 340px` & `Sidebar 280px` viewport previews, and 100% API reference.
+- **Interactive Component & SDK Documentation:** [**arthurcavallari.github.io/antigravity-sidecar-kit**](https://arthurcavallari.github.io/antigravity-sidecar-kit/) — live `AgyUI` component demos, 19 Antigravity IDE theme presets (`Normal` & `High Contrast`), `Aux 340px` & `Sidebar 280px` viewport previews, and 100% API reference.
 - **Agent-Ready Reference Bundles:** [`llms.txt`](https://arthurcavallari.github.io/antigravity-sidecar-kit/llms.txt) and [`llms-full.txt`](https://arthurcavallari.github.io/antigravity-sidecar-kit/llms-full.txt) for coding agents.
 - **Zero External Dependencies:** Pure Node.js (`>= 20.0.0`) ESM toolkit retaining `0 External Deps` in [**Antigravity Hangar**](https://github.com/arthurcavallari/antigravity-hangar) and powering [**Antigravity Context Monitor**](https://github.com/arthurcavallari/antigravity-context-monitor).
 
@@ -75,7 +75,7 @@ Served via `setupSidecarServer()` (`/shell.css`, `/shell.js`, `/ui.css`, `/ui.js
 | Surface / Guide | Live Demo & API Docs | Highlights |
 | :--- | :--- | :--- |
 | **UI Setup & Asset Loading** | [`/ui/setup/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/ui/setup/) | Selective 7-module bundling (`core`, `tabs`, `tab-drag`, `layout`, `overlays`, `controls`, `surfaces`) & `attachAgyUI(win)` |
-| **Design Tokens & 18 Themes** | [`/ui/themes/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/ui/themes/) | `--agy-*` adaptive CSS variables, 18 IDE presets, `Normal` / `High Contrast`, Onyx UX radii, `forced-colors` |
+| **Design Tokens & 19 Themes** | [`/ui/themes/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/ui/themes/) | `--agy-*` adaptive CSS variables, 19 IDE presets, `Normal` / `High Contrast`, Onyx UX radii, `forced-colors` |
 | **Icons (`AgyUI.ICONS`)** | [`/ui/icons/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/ui/icons/) | 31 built-in Material Symbols SVGs, `iconSvg()`, `iconEl()`, `registerIcons()` |
 | **Tagged JSX (`AgyUI.html`)** | [`/ui/tagged-jsx/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/ui/tagged-jsx/) | Build-step-free `<${Tag}>` custom elements, `onClick` event binding, and property forwarding |
 | **Tabs & Tab Strip** | [`/components/tabs/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/components/tabs/) | `<agy-tab-strip>`, `<agy-tab>`, overflow `more` menu, closable/pinned tabs, `bindTabDragController()`, `reconcileTabStrip()` |

@@ -4,12 +4,12 @@ export default {
   section: 'UI Foundations',
   title: 'Design Tokens & Themes',
   description:
-    'Adaptive `--agy-*` CSS custom properties, 18 built-in Antigravity IDE presets, Normal/High contrast modes, Onyx UX radii, and `forced-colors` support.',
+    'Adaptive `--agy-*` CSS custom properties, 19 built-in Antigravity IDE presets, Normal/High contrast modes, Onyx UX radii, and `forced-colors` support.',
   subpaths: ['./theme', './shell'],
   demos: [
     {
       id: 'themes-matrix',
-      heading: '18 Built-In Antigravity IDE Theme Presets',
+      heading: '19 Built-In Antigravity IDE Theme Presets',
       description:
         'Click any preset tile below to apply its `resolveHostTheme()` CSS variables across the entire documentation site and every live component demo.',
       defaultWidth: 'full',
@@ -37,7 +37,7 @@ const theme = resolveHostTheme({
 }
 
 .my-panel-subtitle {
-  /* Guaranteed >= 4.6:1 WCAG contrast across all 18 presets */
+  /* Guaranteed >= 4.6:1 WCAG contrast across all 19 presets */
   color: var(--agy-ink-soft);
 }`,
         },
@@ -47,7 +47,7 @@ const theme = resolveHostTheme({
       id: 'themes-tokens-live',
       heading: 'Live `--agy-*` Semantic Token Swatches',
       description:
-        'Swatches reflect the currently active IDE theme and High Contrast mode (`Onyx Dark` and `Onyx Light` automatically activate pill/16px Onyx radii via `data-newux-theme="onyx"`).',
+        'Swatches reflect the currently active IDE theme and High Contrast mode (`Default Dark` and `Default Light` automatically activate pill/16px Onyx radii via `data-newux-theme="onyx"`).',
       defaultWidth: 'full',
       snippets: [
         {
