@@ -198,7 +198,17 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
       host.appendChild(stage);
       demos[id](stage, ctx);
       assert.ok(stage.childNodes.length > 0, `Demo "${id}" produced non-empty DOM`);
+      assert.doesNotMatch(stage.innerHTML, /\[object [A-Z]/, `Demo "${id}" has no [object ...] coercion`);
       assert.equal(host.hasAttribute('inert'), false, `Demo "${id}" must not lock #host inert on mount`);
+    }
+
+    const gallery = win.AgyDocsGallery || {};
+    for (const [gid, fn] of Object.entries(gallery)) {
+      const prev = doc.createElement('div');
+      host.appendChild(prev);
+      fn(prev, ctx);
+      assert.ok(prev.childNodes.length > 0, `Gallery "${gid}" produced non-empty DOM`);
+      assert.doesNotMatch(prev.innerHTML, /\[object [A-Z]/, `Gallery "${gid}" has no [object ...] coercion`);
     }
   });
 

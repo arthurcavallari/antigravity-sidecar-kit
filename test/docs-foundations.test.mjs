@@ -130,6 +130,7 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
       doc.body.appendChild(previewEl);
       gallery[gid](previewEl, ctx);
       assert.ok(previewEl.childNodes.length > 0, `gallery preview ${gid} rendered live AgyUI DOM`);
+      assert.doesNotMatch(previewEl.innerHTML, /\[object [A-Z]/, `gallery preview ${gid} has no object stringification`);
     }
 
     // Clicking a theme swatch calls applyPrefs

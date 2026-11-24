@@ -87,9 +87,15 @@
 
   gallery['preview-cards-badges'] = function mountPreviewCardsBadges(elRoot, { AgyUI }) {
     if (!AgyUI) return;
-    const row = AgyUI.el('div', { className: 'docs-demo-row' });
-    row.innerHTML = `${AgyUI.formatStatusBadge('running', 'Running')} ${AgyUI.formatStatusBadge('warning', 'Idle')} ${AgyUI.renderCountPill(8)}`;
-    elRoot.appendChild(row);
+    const ok = AgyUI.formatStatusBadge('RUNNING', true, false);
+    const idle = AgyUI.formatStatusBadge('HIBERNATED', false, false);
+    elRoot.appendChild(
+      AgyUI.html`<div class="docs-demo-row">
+        <span class="agy-badge ${ok.state}"><span class="agy-badge-dot"></span>${ok.label}</span>
+        <span class="agy-badge ${idle.state}"><span class="agy-badge-dot"></span>${idle.label}</span>
+        <span class="agy-count-pill">8</span>
+      </div>`
+    );
   };
 
   gallery['preview-overlays'] = function mountPreviewOverlays(elRoot, { AgyUI }) {
