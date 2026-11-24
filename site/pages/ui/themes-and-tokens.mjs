@@ -46,7 +46,8 @@ const theme = resolveHostTheme({
     {
       id: 'themes-tokens-live',
       heading: 'Live `--agy-*` Semantic Token Swatches',
-      description: 'Swatches reflect the currently active IDE theme, contrast toggle (`HC`), and Onyx radius mode.',
+      description:
+        'Swatches reflect the currently active IDE theme and High Contrast mode (`Onyx Dark` and `Onyx Light` automatically activate pill/16px Onyx radii via `data-newux-theme="onyx"`).',
       defaultWidth: 'full',
       snippets: [
         {

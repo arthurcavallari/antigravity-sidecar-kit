@@ -48,13 +48,13 @@
       mode,
       preset: pinned && saved?.preset ? saved.preset : mode === 'light' ? 'Onyx Light' : 'Onyx Dark',
       contrast: saved?.contrast === 'high' ? 'high' : 'normal',
-      onyx: saved?.onyx !== false,
       pinned,
     };
   })();
 
   function applyPrefs(next, persist = false) {
     state = { ...state, ...next };
+    const isOnyx = state.preset === 'Onyx Dark' || state.preset === 'Onyx Light';
     const root = doc.documentElement;
     if (root) {
       root.setAttribute('data-theme', state.mode);
@@ -66,7 +66,6 @@
       const entry = win.AGY_DOCS_THEMES?.[key];
       if (entry?.cssVariables) {
         for (const [k, v] of Object.entries(entry.cssVariables)) {
-          if (!state.onyx && k.startsWith('--nux-radius-')) continue;
           root.style.setProperty(k, v);
         }
       }
@@ -76,7 +75,7 @@
       meta.setAttribute('content', state.pinned ? state.mode : 'light dark');
     }
     if (doc.body) {
-      if (state.onyx) doc.body.setAttribute('data-newux-theme', 'onyx');
+      if (isOnyx) doc.body.setAttribute('data-newux-theme', 'onyx');
       else doc.body.removeAttribute('data-newux-theme');
     }
     const sel = doc.querySelector?.('[data-docs-theme-select]');
@@ -99,11 +98,6 @@
       const isHc = state.contrast === 'high';
       hcBtn.classList?.toggle?.('active', isHc);
       hcBtn.setAttribute('aria-pressed', isHc ? 'true' : 'false');
-    }
-    const onyxBtn = doc.querySelector?.('[data-docs-onyx-toggle]');
-    if (onyxBtn) {
-      onyxBtn.classList?.toggle?.('active', state.onyx);
-      onyxBtn.setAttribute('aria-pressed', state.onyx ? 'true' : 'false');
     }
     if (persist) writeSavedPrefs(state);
     if (typeof win.CustomEvent === 'function') {
@@ -229,9 +223,6 @@
     });
     doc.querySelector?.('[data-docs-contrast-toggle]')?.addEventListener?.('click', () => {
       applyPrefs({ contrast: state.contrast === 'high' ? 'normal' : 'high' }, true);
-    });
-    doc.querySelector?.('[data-docs-onyx-toggle]')?.addEventListener?.('click', () => {
-      applyPrefs({ onyx: !state.onyx }, true);
     });
     win.addEventListener?.('storage', (e) => {
       if (e?.key === STORAGE_KEY) {

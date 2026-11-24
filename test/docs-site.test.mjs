@@ -184,7 +184,7 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
     const ctx = {
       AgyUI: ui,
       AgyShell: win.AgyShell,
-      getPrefs: () => ({ mode: 'dark', preset: 'Onyx Dark', contrast: 'normal', onyx: true }),
+      getPrefs: () => ({ mode: 'dark', preset: 'Onyx Dark', contrast: 'normal' }),
       applyPrefs: () => {},
     };
 

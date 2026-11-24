@@ -151,6 +151,8 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.match(tabsHtml, /data-root-prefix="\.\.\/\.\.\//);
       assert.match(rootHtml, /<meta name="color-scheme" content="light dark">/);
       assert.match(rootHtml, /<body[^>]*data-newux-theme="onyx"/);
+      assert.doesNotMatch(rootHtml, /data-docs-onyx-toggle/);
+      assert.match(rootHtml, /data-docs-contrast-toggle[^>]*>High Contrast<\/button>/);
       assert.match(rootHtml, /<dialog[^>]*id="docs-search-dialog"[^>]*closedby="any"/);
       assert.match(rootHtml, /id="docs-search-input"/);
       assert.match(rootHtml, /<title>Overview \(agy-kit\) — Antigravity Sidecar Kit<\/title>/);
@@ -250,7 +252,9 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
 
       assert.ok(doc.querySelector('.mounted-marker'), 'demo mounter executed');
 
-      // Theme & contrast & Onyx controls work without storage and clear stale Onyx inline vars
+      // Theme & High Contrast controls auto-sync Onyx geometry from preset without a separate Onyx button
+      assert.equal(Boolean(doc.querySelector('[data-docs-onyx-toggle]')), false);
+      assert.equal(doc.body.getAttribute('data-newux-theme'), 'onyx');
       assert.equal(doc.documentElement.style.getPropertyValue('--onyx-frame'), '#0D0D11');
       assert.equal(doc.documentElement.style.getPropertyValue('--nux-radius-pill'), '9999px');
       const themeSelect = doc.querySelector('[data-docs-theme-select]');
@@ -260,17 +264,22 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       }
       themeSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
       assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
+      assert.equal(doc.body.hasAttribute('data-newux-theme'), false, 'non-Onyx preset removes data-newux-theme');
       assert.equal(doc.documentElement.style.getPropertyValue('--onyx-frame'), '');
+      assert.equal(doc.documentElement.style.getPropertyValue('--nux-radius-pill'), '');
       assert.equal(doc.querySelector('meta[name="color-scheme"]').getAttribute('content'), 'light');
+
+      for (const opt of themeSelect.querySelectorAll('option')) {
+        if (opt.getAttribute('value') === 'light::Onyx Light') opt.setAttribute('selected', '');
+        else opt.removeAttribute('selected');
+      }
+      themeSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
+      assert.equal(doc.body.getAttribute('data-newux-theme'), 'onyx', 'Onyx Light restores data-newux-theme');
+      assert.equal(doc.documentElement.style.getPropertyValue('--nux-radius-pill'), '9999px');
 
       const hcBtn = doc.querySelector('[data-docs-contrast-toggle]');
       hcBtn.click();
       assert.equal(hcBtn.getAttribute('aria-pressed'), 'true');
-
-      const onyxBtn = doc.querySelector('[data-docs-onyx-toggle]');
-      onyxBtn.click();
-      assert.equal(doc.body.hasAttribute('data-newux-theme'), false);
-      assert.equal(doc.documentElement.style.getPropertyValue('--nux-radius-pill'), '');
 
       // Width toggle updates demo viewport data-width
       const auxBtn = doc.querySelector('[data-demo-width="aux"]');

@@ -87,13 +87,12 @@ const HEAD_BOOTSTRAP_JS = `(function(){
     root.setAttribute('data-theme', mode);
     root.setAttribute('data-follow-host', 'true');
     var key = mode + '::' + preset + '::' + contrast;
+    window.__agyInitialOnyx = (preset === 'Onyx Dark' || preset === 'Onyx Light');
     var entry = window.AGY_DOCS_THEMES && window.AGY_DOCS_THEMES[key];
-    var onyxOn = !prefs || prefs.onyx !== false;
     if (entry && entry.cssVariables) {
       var vars = entry.cssVariables;
       var names = Object.keys(vars);
       for (var i = 0; i < names.length; i++) {
-        if (!onyxOn && names[i].indexOf('--nux-radius-') === 0) continue;
         root.style.setProperty(names[i], vars[names[i]]);
       }
     }
@@ -102,9 +101,7 @@ const HEAD_BOOTSTRAP_JS = `(function(){
 
 const BODY_ONYX_BOOTSTRAP_JS = `(function(){
   try {
-    var raw = window.localStorage && window.localStorage.getItem('agy-docs-prefs');
-    var prefs = raw ? JSON.parse(raw) : null;
-    if (prefs && prefs.onyx === false) document.body.removeAttribute('data-newux-theme');
+    if (window.__agyInitialOnyx === false) document.body.removeAttribute('data-newux-theme');
   } catch (err) {}
 })();`;
 
@@ -263,8 +260,7 @@ export function renderPageHtml(page, ctx = {}) {
     <div class="docs-header-right">
       <label class="docs-sr-only" for="docs-theme-select">IDE Theme Preset</label>
       <select id="docs-theme-select" class="agy-select docs-theme-select" data-docs-theme-select title="Antigravity IDE Theme Preset">${renderThemeOptionsHtml()}</select>
-      <button type="button" class="agy-btn agy-btn-xs agy-btn-outline" data-docs-contrast-toggle aria-pressed="false" title="Toggle High Contrast">HC</button>
-      <button type="button" class="agy-btn agy-btn-xs agy-btn-outline active" data-docs-onyx-toggle aria-pressed="true" title="Toggle Onyx pill/16px radii">Onyx</button>
+      <button type="button" class="agy-btn agy-btn-xs agy-btn-outline" data-docs-contrast-toggle aria-pressed="false" title="Toggle High Contrast">High Contrast</button>
       <a class="agy-btn agy-btn-xs agy-btn-ghost" href="${escHtml(repoUrl)}" target="_blank" rel="noopener">GitHub</a>
     </div>
   </header>
