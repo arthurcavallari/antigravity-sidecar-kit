@@ -8,8 +8,11 @@ import { escHtml } from '../scripts/highlight.mjs';
 import {
   formatInlineText,
   renderDemoCard,
+  renderFontChooserHtml,
+  renderInlineTocHtml,
   renderResponsiveTable,
   renderSectionBlocks,
+  renderThemeOptionsHtml,
   slugifyHeading,
   stripBackticks,
 } from './render-blocks.mjs';
@@ -59,18 +62,6 @@ function renderSidebarNav(pages, currentPage, rootPrefix, navSections = []) {
   return chunks.join('\n');
 }
 
-function renderThemeOptionsHtml() {
-  const darkNames = Object.keys(BUILT_IN_THEMES.dark || {});
-  const lightNames = Object.keys(BUILT_IN_THEMES.light || {});
-  const darkOpts = darkNames
-    .map((n) => `<option value="dark::${escHtml(n)}"${n === 'Default Dark' ? ' selected' : ''}>${escHtml(n)}</option>`)
-    .join('');
-  const lightOpts = lightNames
-    .map((n) => `<option value="light::${escHtml(n)}">${escHtml(n)}</option>`)
-    .join('');
-  return `<optgroup label="Dark Themes (${darkNames.length})">${darkOpts}</optgroup><optgroup label="Light Themes (${lightNames.length})">${lightOpts}</optgroup>`;
-}
-
 const HEAD_BOOTSTRAP_JS = `(function(){
   try {
     var meta = document.querySelector('meta[name="color-scheme"]');
@@ -83,10 +74,13 @@ const HEAD_BOOTSTRAP_JS = `(function(){
     var rawPreset = (pinned && prefs.preset) ? prefs.preset : (mode === 'light' ? 'Default Light' : 'Default Dark');
     var preset = rawPreset === 'Onyx Dark' ? 'Default Dark' : (rawPreset === 'Onyx Light' ? 'Default Light' : rawPreset);
     var contrast = (prefs && prefs.contrast === 'high') ? 'high' : 'normal';
+    var scales = [0.9, 1, 1.1, 1.25, 1.4];
+    var fs = (prefs && scales.indexOf(prefs.fontScale) !== -1) ? prefs.fontScale : 1;
     if (meta) meta.setAttribute('content', pinned ? mode : 'light dark');
     var root = document.documentElement;
     root.setAttribute('data-theme', mode);
     root.setAttribute('data-follow-host', 'true');
+    root.style.setProperty('--docs-font-scale', String(fs));
     var key = mode + '::' + preset + '::' + contrast;
     window.__agyInitialOnyx = (preset === 'Default Dark' || preset === 'Default Light');
     var entry = window.AGY_DOCS_THEMES && window.AGY_DOCS_THEMES[key];
@@ -218,6 +212,7 @@ export function renderPageHtml(page, ctx = {}) {
         .map((h) => `<li><a class="docs-toc-link" href="#${escHtml(h.id)}">${escHtml(stripBackticks(h.text))}</a></li>`)
         .join('')}</ul>`
     : '';
+  const inlineTocHtml = renderInlineTocHtml(headings);
 
   const navMarkup = renderSidebarNav(allPages, page, rootPrefix, ctx.navSections || []);
   const devScript = ctx.devReload
@@ -229,6 +224,7 @@ export function renderPageHtml(page, ctx = {}) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="text-scale" content="scale">
   <meta name="color-scheme" content="light dark">
   <title>${escHtml(stripBackticks(page.title))} — Antigravity Sidecar Kit</title>
   <meta name="description" content="${escHtml(page.description || '')}">
@@ -244,23 +240,25 @@ export function renderPageHtml(page, ctx = {}) {
 </head>
 <body data-newux-theme="onyx">
   <script>${BODY_ONYX_BOOTSTRAP_JS}</script>
+  <a class="docs-skip-link" href="#main-content">Skip to main content</a>
   <header class="docs-header">
     <div class="docs-header-left">
-      <button type="button" class="agy-icon-btn docs-mobile-menu-btn" data-docs-drawer-open aria-label="Open navigation menu" aria-controls="docs-mobile-drawer">☰</button>
+      <button type="button" class="agy-icon-btn docs-mobile-menu-btn" data-docs-drawer-open aria-label="Open navigation menu" aria-controls="docs-mobile-drawer" aria-expanded="false">☰</button>
       <a class="docs-brand" href="${escHtml(routeToRelHref(rootPrefix, '/'))}">
         <span class="docs-brand-name">Antigravity Sidecar Kit</span>
         <span class="agy-count-pill">v${escHtml(version)}</span>
       </a>
     </div>
     <div class="docs-header-center">
-      <button type="button" class="docs-search-trigger" data-docs-search-open aria-controls="docs-search-dialog">
+      <button type="button" class="docs-search-trigger" data-docs-search-open aria-controls="docs-search-dialog" aria-haspopup="dialog">
         <span>Search components &amp; SDK...</span>
         <kbd class="docs-kbd">Ctrl K</kbd>
       </button>
     </div>
     <div class="docs-header-right">
       <label class="docs-sr-only" for="docs-theme-select">IDE Theme Preset</label>
-      <select id="docs-theme-select" class="agy-select docs-theme-select" data-docs-theme-select title="Antigravity IDE Theme Preset">${renderThemeOptionsHtml()}</select>
+      <select id="docs-theme-select" class="agy-select docs-theme-select" data-docs-theme-select title="Antigravity IDE Theme Preset">${renderThemeOptionsHtml(BUILT_IN_THEMES)}</select>
+      ${renderFontChooserHtml()}
       <button type="button" class="agy-btn agy-btn-xs agy-btn-outline" data-docs-contrast-toggle aria-pressed="false" title="Toggle High Contrast">High Contrast</button>
       <a class="agy-btn agy-btn-xs agy-btn-ghost" href="${escHtml(repoUrl)}" target="_blank" rel="noopener">GitHub</a>
     </div>
@@ -274,6 +272,7 @@ export function renderPageHtml(page, ctx = {}) {
         <p class="docs-lead">${formatInlineText(page.description || '')}</p>
         ${badgesHtml ? `<div class="docs-badges">${badgesHtml}</div>` : ''}
       </div>
+      ${inlineTocHtml}
 ${bodyParts.join('\n')}
 ${pagerHtml}
     </main>
@@ -295,6 +294,11 @@ ${pagerHtml}
       <div class="docs-drawer-head">
         <span class="docs-brand-name">Navigation</span>
         <form method="dialog"><button type="submit" class="agy-icon-btn" aria-label="Close navigation menu">×</button></form>
+      </div>
+      <div class="docs-drawer-actions">
+        ${renderFontChooserHtml()}
+        <button type="button" class="agy-btn agy-btn-xs agy-btn-outline" data-docs-contrast-toggle aria-pressed="false">High Contrast</button>
+        <a class="agy-btn agy-btn-xs agy-btn-secondary" href="${escHtml(repoUrl)}" target="_blank" rel="noopener">GitHub</a>
       </div>
       <nav aria-label="Mobile Documentation">\n${navMarkup}\n      </nav>
     </div>

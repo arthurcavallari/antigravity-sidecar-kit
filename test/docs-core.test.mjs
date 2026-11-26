@@ -149,7 +149,22 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       const tabsHtml = readFileSync(join(outDir, 'components', 'tabs', 'index.html'), 'utf8');
       assert.match(rootHtml, /data-root-prefix="\.\//);
       assert.match(tabsHtml, /data-root-prefix="\.\.\/\.\.\//);
+      assert.match(rootHtml, /<a class="docs-skip-link" href="#main-content">Skip to main content<\/a>/);
+      assert.match(rootHtml, /data-docs-drawer-open[^>]*aria-expanded="false"/);
+      assert.match(rootHtml, /value="dark::Default Dark"[^>]*>Default Dark \(Onyx\)<\/option>/);
+      assert.match(rootHtml, /<details class="docs-toc-inline">/);
+      assert.match(tabsHtml, /role="tabpanel"/);
+      assert.doesNotMatch(tabsHtml, /role="tab"[^>]*aria-controls=/);
       assert.match(rootHtml, /<meta name="color-scheme" content="light dark">/);
+      assert.match(rootHtml, /<meta name="text-scale" content="scale">/);
+      assert.match(rootHtml, /class="docs-font-chooser"[^>]*role="group"[^>]*aria-label="Documentation font size"/);
+      assert.match(rootHtml, /data-docs-font-step="-1"/);
+      assert.match(rootHtml, /data-docs-font-reset[^>]*>100%<\/button>/);
+      assert.match(rootHtml, /data-docs-font-step="1"/);
+      const docsCssOut = readFileSync(join(outDir, 'assets', 'docs.css'), 'utf8');
+      assert.match(docsCssOut, /--docs-font-scale:\s*1/);
+      assert.match(docsCssOut, /calc\(1rem\s*\*\s*var\(--docs-font-scale,\s*1\)\)/);
+      assert.doesNotMatch(docsCssOut, /font-size:\s*[0-9.]+px/i, 'docs.css must use rem/em, never px font-size');
       assert.match(rootHtml, /<body[^>]*data-newux-theme="onyx"/);
       assert.doesNotMatch(rootHtml, /data-docs-onyx-toggle/);
       assert.match(rootHtml, /data-docs-contrast-toggle[^>]*>High Contrast<\/button>/);
@@ -176,6 +191,14 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.match(llms, /https:\/\/arthurcavallari\.github\.io\/antigravity-sidecar-kit\/components\/tabs\//);
       assert.match(llmsFull, /Tabs & Tab Strip/);
       assert.ok(existsSync(join(outDir, 'assets', 'themes.js')));
+      const themesCtx = { window: {} };
+      vm.runInNewContext(readFileSync(join(outDir, 'assets', 'themes.js'), 'utf8'), themesCtx);
+      const catDark = themesCtx.window.AGY_DOCS_THEMES['dark::Catppuccin::normal'].cssVariables;
+      assert.equal(catDark['--primary-foreground'], '#ffffff', 'native AgyUI --primary-foreground stays 1:1 untouched');
+      assert.equal(catDark['--docs-skip-fg'], '#24273A', 'docs-only skip-link foreground enforces WCAG contrast');
+      const solHc = themesCtx.window.AGY_DOCS_THEMES['light::Solarized Light::high'].cssVariables;
+      assert.equal(solHc['--border'], 'rgba(0, 0, 0, 0.12)', 'native AgyUI --border stays 1:1 untouched');
+      assert.ok(Boolean(solHc['--docs-border'] && solHc['--docs-muted']), 'docs-only WCAG tokens emitted on AGY_DOCS_THEMES');
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
@@ -221,6 +244,20 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       win.matchMedia = () => ({ matches: false, addEventListener() {} });
       win.fetch = async () => ({ ok: true, json: async () => searchIdx });
 
+      let moCallback = null;
+      class MockMutationObserver {
+        constructor(cb) {
+          moCallback = cb;
+        }
+        observe() {}
+        disconnect() {}
+      }
+      const origSetProp = doc.documentElement.style.setProperty.bind(doc.documentElement.style);
+      doc.documentElement.style.setProperty = (k, v) => {
+        origSetProp(k, v);
+        if (moCallback) Promise.resolve().then(() => moCallback([{ attributeName: 'style' }]));
+      };
+
       const inlineScripts = Array.from(doc.querySelectorAll('script:not([src])')).map((s) => s.textContent);
       const ctx = {
         window: win,
@@ -228,6 +265,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
         navigator: mockNav,
         HTMLElement: win.HTMLElement,
         HTMLDialogElement: win.HTMLDialogElement || class {},
+        MutationObserver: MockMutationObserver,
         customElements: win.customElements,
         CustomEvent: win.CustomEvent,
         Event: win.Event,
@@ -263,8 +301,9 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
         else opt.removeAttribute('selected');
       }
       themeSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
+      if (moCallback) moCallback([{ attributeName: 'style' }]);
       assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
-      assert.equal(doc.body.hasAttribute('data-newux-theme'), false, 'non-Onyx preset removes data-newux-theme');
+      assert.equal(doc.body.hasAttribute('data-newux-theme'), false, 'non-Onyx preset keeps data-newux-theme removed after shell.js MutationObserver microtask');
       assert.equal(doc.documentElement.style.getPropertyValue('--onyx-frame'), '');
       assert.equal(doc.documentElement.style.getPropertyValue('--nux-radius-pill'), '');
       assert.equal(doc.querySelector('meta[name="color-scheme"]').getAttribute('content'), 'light');
@@ -286,15 +325,22 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       auxBtn.click();
       assert.equal(doc.querySelector('.docs-demo-viewport').getAttribute('data-width'), 'aux');
 
-      // Snippet tab switch & raw unescaped Copy
+      // Snippet tab switch (click + ArrowRight roving tabindex) & raw unescaped Copy with inline Copied state
+      const htmlTab = doc.querySelector('[data-snippet-tab="0"]');
       const jsxTab = doc.querySelector('[data-snippet-tab="1"]');
       assert.ok(jsxTab, 'jsxTab exists');
-      jsxTab.click();
+      assert.equal(htmlTab.getAttribute('tabindex'), '0');
+      assert.equal(jsxTab.getAttribute('tabindex'), '-1');
+      htmlTab.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      assert.equal(jsxTab.getAttribute('aria-selected'), 'true', 'ArrowRight selects next snippet tab');
+      assert.equal(jsxTab.getAttribute('tabindex'), '0');
+      assert.equal(htmlTab.getAttribute('tabindex'), '-1');
       const copyBtn = doc.querySelector('[data-snippet-copy]');
       assert.equal(decodeURIComponent(copyBtn.getAttribute('data-raw-code')), 'const raw = "<script>alert(1)</script> & more";');
       copyBtn.click();
       await new Promise((r) => realSetTimeout(r, 10));
       assert.equal(copiedText, 'const raw = "<script>alert(1)</script> & more";');
+      assert.equal(copyBtn.textContent, 'Copied', 'Copy button swaps inline label to Copied');
 
       // Subpath-safe search URL resolution from /components/tabs/ (../../)
       const resolvedHref = win.AgyDocsClient.resolveRouteHref('/sdk/rpc/', '#call-ls-rpc');
@@ -358,7 +404,10 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       // 1. Unpinned saved prefs ({ contrast: 'high', pinned: false }) follow OS light mode
       const { window: win, document: doc } = parseHTML(tabsHtml);
       const memStore = new Map([
-        ['agy-docs-prefs', JSON.stringify({ mode: 'dark', preset: 'Onyx Dark', contrast: 'high', onyx: true, pinned: false })],
+        [
+          'agy-docs-prefs',
+          JSON.stringify({ mode: 'dark', preset: 'Onyx Dark', contrast: 'high', fontScale: 1.25, onyx: true, pinned: false }),
+        ],
       ]);
       Object.defineProperty(win, 'localStorage', {
         configurable: true,
@@ -395,11 +444,42 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       for (const s of doc.querySelectorAll('script:not([src])')) {
         vm.runInNewContext(s.textContent, ctx);
       }
+      assert.equal(
+        doc.documentElement.style.getPropertyValue('--docs-font-scale'),
+        '1.25',
+        'HEAD_BOOTSTRAP_JS restores --docs-font-scale before first paint'
+      );
       // Deliberately omit attachAgyUI(win) to test search HTML-escaping fallback without AgyUI
       vm.runInNewContext(clientJs, ctx);
 
       assert.equal(doc.documentElement.getAttribute('data-theme'), 'light', 'unpinned prefs follow OS light mode');
       assert.equal(doc.querySelector('[data-docs-contrast-toggle]').getAttribute('aria-pressed'), 'true');
+
+      // Font chooser syncs header & drawer controls, steps up/down, clamps bounds, and resets to 100%
+      const resetBtns = Array.from(doc.querySelectorAll('[data-docs-font-reset]'));
+      const incBtns = Array.from(doc.querySelectorAll('[data-docs-font-step="1"]'));
+      const decBtns = Array.from(doc.querySelectorAll('[data-docs-font-step="-1"]'));
+      assert.equal(resetBtns.length, 2, 'font chooser rendered in header and mobile drawer');
+      assert.equal(resetBtns[0].textContent, '125%');
+      assert.equal(resetBtns[1].textContent, '125%');
+
+      incBtns[0].click(); // 1.25 -> 1.4 (max)
+      assert.equal(doc.documentElement.style.getPropertyValue('--docs-font-scale'), '1.4');
+      assert.equal(resetBtns[0].textContent, '140%');
+      assert.equal(resetBtns[1].textContent, '140%');
+      assert.equal(incBtns[0].hasAttribute('disabled'), true, 'A+ disables at maximum step');
+
+      resetBtns[0].click(); // reset -> 1 (100%)
+      assert.equal(doc.documentElement.style.getPropertyValue('--docs-font-scale'), '1');
+      assert.equal(resetBtns[0].textContent, '100%');
+      assert.equal(incBtns[0].hasAttribute('disabled'), false);
+
+      decBtns[1].click(); // drawer A- -> 0.9 (min)
+      assert.equal(doc.documentElement.style.getPropertyValue('--docs-font-scale'), '0.9');
+      assert.equal(resetBtns[0].textContent, '90%');
+      assert.equal(decBtns[0].hasAttribute('disabled'), true, 'A- disables at minimum step');
+      assert.equal(JSON.parse(memStore.get('agy-docs-prefs')).fontScale, 0.9);
+      assert.equal(JSON.parse(memStore.get('agy-docs-prefs')).pinned, false, 'changing font size does not pin color-scheme');
 
       await win.AgyDocsClient.openSearch();
       assert.equal(dlg.hasAttribute('open'), true);
@@ -407,6 +487,15 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.equal(listHtml.includes('<script>'), false, 'search fallback escapes HTML');
       doc.querySelector('.docs-search-item').click();
       assert.equal(dlg.hasAttribute('open'), false, 'clicking search hit closes modal dialog');
+
+      // Zero-match query renders empty-state message and first Escape closes search modal
+      await win.AgyDocsClient.openSearch();
+      const searchInput = doc.querySelector('[data-docs-search-input]');
+      searchInput.value = 'zzzznotfound';
+      searchInput.dispatchEvent(new win.Event('input', { bubbles: true }));
+      assert.match(doc.querySelector('[data-docs-search-results]').textContent, /No matching/i);
+      searchInput.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      assert.equal(dlg.hasAttribute('open'), false, 'Escape closes search dialog immediately even when input is non-empty');
     } finally {
       rmSync(fakeRepo, { recursive: true, force: true });
       rmSync(outDir, { recursive: true, force: true });

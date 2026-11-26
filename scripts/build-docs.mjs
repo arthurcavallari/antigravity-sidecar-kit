@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AGY_CLIENT_JS, AGY_SHELL_CSS } from '../lib/shell.mjs';
-import { BUILT_IN_THEMES, resolveHostTheme } from '../lib/theme.mjs';
+import { BUILT_IN_THEMES, computeRelativeLuminance, parseCssColor, resolveHostTheme } from '../lib/theme.mjs';
 import { AGY_UI_CSS, AGY_UI_JS } from '../lib/ui.mjs';
 import { buildDocsDemosJs } from '../site/demos/index.mjs';
 import { NAV_SECTIONS, PAGES } from '../site/registry.mjs';
@@ -54,6 +54,75 @@ export function parseBuildDocsArgs(cliArgs = []) {
   return { outDir, devReload };
 }
 
+function lumRatio(l1, l2) {
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function resolveDocsContrastMix(fg, bg, minRatio, startPct, fallbackHex) {
+  const bgRgb = parseCssColor(bg);
+  if (!bgRgb) return `color-mix(in srgb, ${fg} ${startPct}%, ${bg})`;
+  const bgLum = computeRelativeLuminance(bgRgb);
+  for (const [hex, rgb] of [
+    [fg, parseCssColor(fg)],
+    [fallbackHex, parseCssColor(fallbackHex)],
+  ]) {
+    if (!rgb) continue;
+    for (let pct = startPct; pct <= 100; pct += 2) {
+      const w = pct / 100;
+      const mixed = rgb.map((c, i) => Math.round(c * w + bgRgb[i] * (1 - w)));
+      if (lumRatio(computeRelativeLuminance(mixed), bgLum) >= minRatio) {
+        return pct === 100 ? hex : `color-mix(in srgb, ${hex} ${pct}%, ${bg})`;
+      }
+    }
+  }
+  return fallbackHex;
+}
+
+function computeDocsWcagVars(cv, mode, isHigh) {
+  const isLight = mode === 'light';
+  const bg = cv['--background'] || (isLight ? '#FFFFFF' : '#070708');
+  const fg = cv['--foreground'] || (isLight ? '#0A0A0C' : '#FFFFFF');
+  const pri = cv['--primary'] || '#2F71E3';
+  const bgRgb = parseCssColor(bg);
+  const fgRgb = parseCssColor(fg);
+  const priRgb = parseCssColor(pri);
+  const bgLum = bgRgb ? computeRelativeLuminance(bgRgb) : isLight ? 1 : 0;
+  const fgLum = fgRgb ? computeRelativeLuminance(fgRgb) : isLight ? 0 : 1;
+  const priLum = priRgb ? computeRelativeLuminance(priRgb) : 0.2;
+  const darkerHex = fgLum < bgLum ? fg : bg;
+  const darkerLum = Math.min(fgLum, bgLum);
+  const whiteRatio = lumRatio(1, priLum);
+  const darkRatio = lumRatio(priLum, darkerLum);
+  const blackRatio = lumRatio(priLum, 0);
+  const docsSkipFg =
+    whiteRatio >= 4.5 && whiteRatio >= darkRatio
+      ? '#ffffff'
+      : darkRatio >= 4.5
+        ? darkerHex
+        : blackRatio >= whiteRatio
+          ? '#000000'
+          : '#ffffff';
+
+  let docsBorder = cv['--border'];
+  if (isHigh && bgRgb) {
+    const baseRgb = isLight ? [0, 0, 0] : [255, 255, 255];
+    let chosen = isLight ? 0.42 : 0.36;
+    for (let a = chosen; a <= 0.68; a = +(a + 0.02).toFixed(2)) {
+      chosen = a;
+      const mixed = baseRgb.map((c, i) => Math.round(c * a + bgRgb[i] * (1 - a)));
+      if (lumRatio(computeRelativeLuminance(mixed), bgLum) >= 3.0) break;
+    }
+    docsBorder = isLight ? `rgba(0, 0, 0, ${chosen})` : `rgba(255, 255, 255, ${chosen})`;
+  }
+
+  return {
+    '--docs-muted': resolveDocsContrastMix(fg, bg, isHigh ? 6.0 : 4.5, isHigh ? 72 : 52, isLight ? '#000000' : '#ffffff'),
+    '--docs-border': docsBorder,
+    '--docs-link': isLight ? '#1f6feb' : '#6a9fcb',
+    '--docs-skip-fg': docsSkipFg,
+  };
+}
+
 function buildThemesMatrix() {
   const matrix = {};
   for (const mode of ['dark', 'light']) {
@@ -72,7 +141,10 @@ function buildThemesMatrix() {
           mode,
           preset,
           contrast: contrastLabel,
-          cssVariables: resolved.cssVariables,
+          cssVariables: {
+            ...resolved.cssVariables,
+            ...computeDocsWcagVars(resolved.cssVariables, mode, contrastLabel === 'high'),
+          },
         };
       }
     }
@@ -103,7 +175,7 @@ export function buildDocsSite(options = {}) {
   const themesMatrix = buildThemesMatrix();
   const themesJs = `window.AGY_DOCS_THEMES = ${JSON.stringify(themesMatrix)};\n`;
 
-  const docsCss = ['docs-shell.css', 'docs-content.css', 'docs-demos.css']
+  const docsCss = ['docs-shell.css', 'docs-content.css', 'docs-demos.css', 'docs-responsive.css']
     .map((f) => readFileSync(join(SITE_ASSETS_DIR, f), 'utf8'))
     .join('\n');
   const docsClientJs = ['docs-client.js', 'docs-search.js']

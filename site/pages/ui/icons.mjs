@@ -52,6 +52,7 @@ export default {
       description:
         'Filter all 31 built-in icons (`folder`, `globe`, `keep`, `extension`, `splitscreen`, `splitscreen_vertical_add`, `add`, `play_arrow`, `pause`, `refresh`, `close`, `bolt`, `check`, `code_blocks`, `dock_to_right`, `delete`, `download`, `link`, `search`, `verified`, `shield`, `settings`, `terminal`, `chat`, `open_in_new`, `expand_more`, `overview`, `warning`, `error`, `restart_alt`, `grid_view`), switch pixel sizes, and click any tile to copy its `AgyUI.iconSvg(...)` call.',
       defaultWidth: 'full',
+      hideWidthSwitcher: true,
       snippets: [
         {
           label: 'DOM & HTML Helpers',

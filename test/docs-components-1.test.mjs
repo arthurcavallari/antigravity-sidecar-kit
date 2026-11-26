@@ -88,9 +88,14 @@ describe('Task 3: Navigation, Controls & Layout component pages and live demos',
     for (const id of demoIds) {
       assert.equal(typeof demos[id], 'function', `demo ${id} registered`);
       const stage = doc.createElement('div');
+      stage.dataset.demoId = id;
       doc.body.appendChild(stage);
       demos[id](stage, ctx);
       assert.ok(stage.childNodes.length > 0, `demo ${id} rendered DOM`);
     }
+
+    const dragStage = doc.querySelector('[data-demo-id="tabs-drag-reorder"]');
+    const pinnedHub = dragStage.querySelector('[data-tab-id="pin"]');
+    assert.equal(pinnedHub.dataset.pinned, 'true', 'tabs-drag-reorder marks Pinned Hub data-pinned="true"');
   });
 });

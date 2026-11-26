@@ -13,6 +13,7 @@ export default {
       description:
         'Click any preset tile below to apply its `resolveHostTheme()` CSS variables across the entire documentation site and every live component demo.',
       defaultWidth: 'full',
+      hideWidthSwitcher: true,
       snippets: [
         {
           label: 'Node Backend (./theme)',
@@ -49,6 +50,7 @@ const theme = resolveHostTheme({
       description:
         'Swatches reflect the currently active IDE theme and High Contrast mode (`Default Dark` and `Default Light` automatically activate pill/16px Onyx radii via `data-newux-theme="onyx"`).',
       defaultWidth: 'full',
+      hideWidthSwitcher: true,
       snippets: [
         {
           label: 'Onyx UX Body Attribute',

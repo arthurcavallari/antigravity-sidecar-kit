@@ -139,7 +139,7 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
     swatch.click();
     assert.ok(appliedPreset && appliedPreset.preset, 'clicking theme swatch updates site theme');
 
-    // Filtering icons updates visible cards
+    // Filtering icons updates visible cards and reveals empty state on zero matches
     const iconSearch = doc.querySelector('[data-icon-filter]');
     assert.ok(iconSearch, 'icon filter input rendered');
     iconSearch.value = 'terminal';
@@ -147,5 +147,12 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
     const visibleIcons = Array.from(doc.querySelectorAll('[data-icon-card]')).filter((el) => !el.hasAttribute('hidden'));
     assert.equal(visibleIcons.length, 1);
     assert.equal(visibleIcons[0].getAttribute('data-icon-card'), 'terminal');
+
+    iconSearch.value = 'zzzznonexistent999';
+    iconSearch.dispatchEvent(new win.Event('input', { bubbles: true }));
+    const zeroIcons = Array.from(doc.querySelectorAll('[data-icon-card]')).filter((el) => !el.hasAttribute('hidden'));
+    assert.equal(zeroIcons.length, 0);
+    const iconEmpty = doc.querySelector('[data-icon-empty]');
+    assert.ok(iconEmpty && !iconEmpty.hasAttribute('hidden'), 'zero-match icon filter shows empty state');
   });
 });

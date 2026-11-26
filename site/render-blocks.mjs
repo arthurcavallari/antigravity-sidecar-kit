@@ -48,6 +48,37 @@ function renderCodeBlock(code, lang = 'js', label = '') {
   ].join('\n');
 }
 
+export function renderThemeOptionsHtml(builtInThemes = {}) {
+  const darkNames = Object.keys(builtInThemes.dark || {});
+  const lightNames = Object.keys(builtInThemes.light || {});
+  const fmtLabel = (n) => `${escHtml(n)}${n === 'Default Dark' || n === 'Default Light' ? ' (Onyx)' : ''}`;
+  const darkOpts = darkNames
+    .map((n) => `<option value="dark::${escHtml(n)}"${n === 'Default Dark' ? ' selected' : ''}>${fmtLabel(n)}</option>`)
+    .join('');
+  const lightOpts = lightNames
+    .map((n) => `<option value="light::${escHtml(n)}">${fmtLabel(n)}</option>`)
+    .join('');
+  return `<optgroup label="Dark Themes (${darkNames.length})">${darkOpts}</optgroup><optgroup label="Light Themes (${lightNames.length})">${lightOpts}</optgroup>`;
+}
+
+export function renderInlineTocHtml(headings = []) {
+  if (!headings.length) return '';
+  const items = headings
+    .map((h) => `<li><a class="docs-toc-link" href="#${escHtml(h.id)}">${escHtml(stripBackticks(h.text))}</a></li>`)
+    .join('');
+  return `<details class="docs-toc-inline"><summary class="docs-toc-inline-summary">On this page</summary><ul class="docs-toc-list">${items}</ul></details>`;
+}
+
+export function renderFontChooserHtml() {
+  return [
+    '<div class="docs-font-chooser" role="group" aria-label="Documentation font size">',
+    '  <button type="button" class="docs-font-btn" data-docs-font-step="-1" aria-label="Decrease font size" title="Decrease font size">A&minus;</button>',
+    '  <button type="button" class="docs-font-readout" data-docs-font-reset aria-live="polite" aria-label="Reset font size (currently 100%)" title="Reset font size to 100%">100%</button>',
+    '  <button type="button" class="docs-font-btn" data-docs-font-step="1" aria-label="Increase font size" title="Increase font size">A+</button>',
+    '</div>',
+  ].join('');
+}
+
 export function renderDemoCard(demo, headingId) {
   const defaultWidth = demo.defaultWidth || 'full';
   const snippets = Array.isArray(demo.snippets) ? demo.snippets : [];
@@ -65,16 +96,20 @@ export function renderDemoCard(demo, headingId) {
   const snippetTabs = snippets
     .map((s, idx) => {
       const active = idx === 0;
-      return `<button type="button" role="tab" class="agy-tab${active ? ' active' : ''}" aria-selected="${active ? 'true' : 'false'}" data-snippet-tab="${idx}"><span class="agy-tab-label">${escHtml(stripBackticks(s.label))}</span></button>`;
+      const tabId = `${escHtml(headingId)}-tab-${idx}`;
+      return `<button type="button" role="tab" id="${tabId}" class="agy-tab${active ? ' active' : ''}" aria-selected="${active ? 'true' : 'false'}" tabindex="${active ? '0' : '-1'}" data-snippet-tab="${idx}"><span class="agy-tab-label">${escHtml(stripBackticks(s.label))}</span></button>`;
     })
     .join('');
 
   const snippetPanels = snippets
     .map((s, idx) => {
-      const hidden = idx === 0 ? '' : ' hidden';
+      const active = idx === 0;
+      const tabId = `${escHtml(headingId)}-tab-${idx}`;
+      const panelId = `${escHtml(headingId)}-panel-${idx}`;
+      const stateAttrs = active ? ' tabindex="0"' : ' hidden="until-found"';
       const rawEncoded = encodeURIComponent(String(s.code ?? ''));
       const highlighted = highlightCode(s.code, s.lang || 'js');
-      return `<div class="docs-snippet-panel" data-snippet-panel="${idx}" data-raw-code="${rawEncoded}"${hidden}><pre class="docs-pre"><code class="docs-code lang-${escHtml(s.lang || 'js')}">${highlighted}</code></pre></div>`;
+      return `<div id="${panelId}" role="tabpanel" aria-labelledby="${tabId}" class="docs-snippet-panel" data-snippet-panel="${idx}" data-raw-code="${rawEncoded}"${stateAttrs}><pre class="docs-pre"><code class="docs-code lang-${escHtml(s.lang || 'js')}">${highlighted}</code></pre></div>`;
     })
     .join('\n');
 
@@ -93,6 +128,10 @@ export function renderDemoCard(demo, headingId) {
       ].join('\n')
     : '';
 
+  const switcherHtml = demo.hideWidthSwitcher
+    ? ''
+    : `    <div class="agy-toggle-group docs-width-switcher" role="group" aria-label="Preview pane width">${widthButtons}</div>`;
+
   return [
     `<section class="docs-demo-card" id="${escHtml(headingId)}" data-demo-card>`,
     '  <div class="docs-demo-header">',
@@ -100,7 +139,7 @@ export function renderDemoCard(demo, headingId) {
     `      <h2 class="docs-h2"><a class="docs-anchor" href="#${escHtml(headingId)}">${formatInlineText(demo.heading)}</a></h2>`,
     demo.description ? `      <p class="docs-demo-desc">${formatInlineText(demo.description)}</p>` : '',
     '    </div>',
-    `    <div class="agy-toggle-group docs-width-switcher" role="group" aria-label="Preview pane width">${widthButtons}</div>`,
+    switcherHtml,
     '  </div>',
     '  <div class="docs-demo-canvas">',
     `    <div class="docs-demo-viewport" data-width="${escHtml(defaultWidth)}">`,
@@ -125,15 +164,16 @@ export function renderResponsiveTable(table, headingId) {
   const trs = rows
     .map((row) => {
       const cells = cols
-        .map((_, idx) => {
+        .map((colLabel, idx) => {
           const val = String(row[idx] ?? '');
+          const colLow = String(colLabel || '').toLowerCase();
           if (idx === 0) {
             return `<th scope="row"><code class="docs-api-name">${escHtml(val)}</code></th>`;
           }
-          if (idx === 1 && cols[1]?.toLowerCase().includes('type')) {
-            return `<td><code class="docs-api-type">${escHtml(val)}</code></td>`;
+          if (idx === 1 && (colLow.includes('type') || colLow.includes('signature') || colLow.includes('element') || colLow.includes('flag'))) {
+            return `<td><code class="docs-api-sig">${escHtml(val)}</code></td>`;
           }
-          if (idx === 2 && cols[2]?.toLowerCase().includes('default')) {
+          if (idx === 2 && (colLow.includes('default') || colLow.includes('return') || colLow.includes('exit'))) {
             return `<td><code class="docs-api-default">${escHtml(val)}</code></td>`;
           }
           return `<td>${formatInlineText(val)}</td>`;

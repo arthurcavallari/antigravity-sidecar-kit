@@ -556,4 +556,28 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     assert.equal(lightCharts.cssVariables['--chart-1'], '#2563eb');
     assert.equal(lightCharts.cssVariables['--chart-6'], '#0284c7');
   });
+
+  it('maintains strict 1:1 native Antigravity v2.34.0 token parity across ONYX_THEME_TOKENS and seed formulas', () => {
+    const onyxDarkHc = resolveHostTheme({ themeMode: 2, preset: 'Default Dark', contrast: 2 });
+    assert.equal(onyxDarkHc.cssVariables['--border'], 'rgb(255 255 255 / 0.11)');
+    assert.equal(onyxDarkHc.cssVariables['--card-border'], 'rgb(255 255 255 / 0.13)');
+
+    const onyxLightHc = resolveHostTheme({ themeMode: 1, preset: 'Default Light', contrast: 2 });
+    assert.equal(onyxLightHc.cssVariables['--border'], 'rgb(10 10 12 / 0.11)');
+    assert.equal(onyxLightHc.cssVariables['--card-border'], 'rgb(10 10 12 / 0.12)');
+    assert.equal(onyxLightHc.cssVariables['--link'], '#3e8ed1');
+
+    const catppuccinDark = resolveHostTheme({ themeMode: 2, preset: 'Catppuccin', contrast: 1 });
+    assert.equal(catppuccinDark.cssVariables['--primary-foreground'], '#ffffff');
+    assert.equal(catppuccinDark.cssVariables['--secondary-foreground'], 'color-mix(in srgb, #CAD3F5 75%, #24273A)');
+    assert.equal(catppuccinDark.cssVariables['--muted-foreground'], 'color-mix(in srgb, #CAD3F5 50%, #24273A)');
+    assert.equal(catppuccinDark.cssVariables['--placeholder'], 'color-mix(in srgb, #CAD3F5 30%, #24273A)');
+
+    const vesperDark = resolveHostTheme({ themeMode: 2, preset: 'Vesper', contrast: 1 });
+    assert.equal(vesperDark.cssVariables['--primary-foreground'], '#101010');
+
+    const solarizedHc = resolveHostTheme({ themeMode: 1, preset: 'Solarized Light', contrast: 2 });
+    assert.equal(solarizedHc.cssVariables['--border'], 'rgba(0, 0, 0, 0.12)');
+    assert.equal(solarizedHc.cssVariables['--link'], '#3e8ed1');
+  });
 });

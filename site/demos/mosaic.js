@@ -43,7 +43,7 @@
   gallery['preview-buttons'] = function mountPreviewButtons(elRoot, { AgyUI }) {
     if (!AgyUI) return;
     elRoot.appendChild(
-      AgyUI.html`<div class="docs-demo-row">
+      AgyUI.html`<div class="docs-demo-row" style=${{ flexWrap: 'nowrap', gap: '6px' }}>
         <button type="button" class="agy-btn agy-btn-primary agy-btn-xs">Deploy</button>
         <button type="button" class="agy-btn agy-btn-secondary agy-btn-xs">Inspect</button>
         <button type="button" class="agy-btn agy-btn-outline agy-btn-xs">Logs</button>

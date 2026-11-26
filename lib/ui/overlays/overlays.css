@@ -339,5 +339,8 @@
 }
 
 .agy-download-link {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-decoration: none;
 }

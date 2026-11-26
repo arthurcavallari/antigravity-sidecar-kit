@@ -34,14 +34,27 @@
     return rows.length ? rows : [['dark', 'Default Dark', '#070708', '#FFFFFF', '#2F71E3']];
   }
 
-  demos['themes-matrix'] = function mountThemesMatrix(stageEl, { AgyUI, applyPrefs }) {
+  demos['themes-matrix'] = function mountThemesMatrix(stageEl, { AgyUI, getPrefs, applyPrefs }) {
     if (!AgyUI) return;
     const grid = AgyUI.el('div', { className: 'docs-swatch-grid' });
+    const tiles = [];
+    const syncSelectedTile = (prefs) => {
+      const activeKey = prefs ? `${prefs.mode}::${prefs.preset}` : '';
+      for (const tile of tiles) {
+        const isCurrent = tile.getAttribute('data-theme-swatch') === activeKey;
+        tile.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+        tile.classList?.toggle?.('agy-card-highlight', isCurrent);
+        tile.classList?.toggle?.('agy-card-highlight-settled', isCurrent);
+      }
+    };
+
     for (const [mode, preset, bg, fg, pri] of readPresetsFromMatrix()) {
+      const displayLabel = preset === 'Default Dark' || preset === 'Default Light' ? `${preset} (Onyx)` : preset;
       const btn = AgyUI.html`<button
         type="button"
         class="agy-card docs-theme-tile"
         data-theme-swatch="${mode}::${preset}"
+        aria-pressed="false"
         onClick=${() => applyPrefs?.({ mode, preset, pinned: true }, true)}
       >
         <div class="docs-theme-dots">
@@ -49,11 +62,14 @@
           <span class="docs-color-dot" style=${{ background: fg }}></span>
           <span class="docs-color-dot" style=${{ background: pri }}></span>
         </div>
-        <div class="docs-theme-tile-name">${preset}</div>
+        <div class="docs-theme-tile-name">${displayLabel}</div>
         <span class="agy-count-pill">${mode}</span>
       </button>`;
+      tiles.push(btn);
       grid.appendChild(btn);
     }
+    syncSelectedTile(getPrefs?.());
+    win.addEventListener?.('agy-docs-theme-change', (ev) => syncSelectedTile(ev?.detail));
     stageEl.appendChild(grid);
   };
 

@@ -6,7 +6,7 @@
     const specimen = AgyUI.el('div', { style: { marginBottom: '12px' } });
     specimen.innerHTML = `<div class="agy-modal agy-download-modal">
       <div class="agy-modal-header">
-        <h3 class="agy-modal-title">Export Session Markdown</h3>
+        <div class="agy-modal-title">Export Session Markdown</div>
         <button type="button" class="agy-icon-btn agy-modal-close" aria-label="Specimen close">${AgyUI.iconSvg('close', 16)}</button>
       </div>
       <div class="agy-modal-body">
@@ -16,7 +16,7 @@
       <div class="agy-modal-actions">
         <button type="button" class="agy-btn agy-btn-secondary">Close</button>
         <button type="button" class="agy-btn agy-btn-secondary">Copy text</button>
-        <span class="agy-btn agy-btn-primary">Download trajectory-summary.md</span>
+        <span class="agy-btn agy-btn-primary agy-download-link">Download</span>
       </div>
     </div>`;
 

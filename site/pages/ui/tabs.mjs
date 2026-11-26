@@ -168,7 +168,7 @@ setupStripScroll(stripEl, {
     },
   ],
   a11y: [
-    '`ArrowLeft`, `ArrowRight`, `Home`, and `End` move keyboard focus across `.agy-tab` buttons inside `role="tablist"` (paused automatically while an inline rename `<input>` is active).',
+    '`ArrowLeft`, `ArrowRight`, `Home`, and `End` move roving `tabindex` focus across `.agy-tab` buttons inside `role="tablist"` (paused automatically while an inline rename `<input>` is active), and `Delete` closes a focused closable tab.',
     'Overflow popovers support `ArrowDown`, `ArrowUp`, `Home`, `End`, and `Escape` (restoring focus to the overflow trigger button).',
   ],
 };

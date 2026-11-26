@@ -80,10 +80,21 @@ describe('Task 4: Surfaces & Overlays component pages and live demos', () => {
     for (const id of demoIds) {
       assert.equal(typeof demos[id], 'function', `demo ${id} registered`);
       const stage = doc.createElement('div');
+      stage.dataset.demoId = id;
       host.appendChild(stage);
       demos[id](stage, ctx);
       assert.ok(stage.childNodes.length > 0, `demo ${id} rendered DOM`);
     }
+
+    // Static modal specimen must not leak <h3> into page heading outline
+    const modalStage = host.querySelector('[data-demo-id="modal-download-specimen"]');
+    assert.equal(modalStage.querySelector('h3'), null, 'modal specimen avoids h3 heading pollution');
+
+    // Clicking empty-state CTA triggers live toast while preserving static toast specimens
+    const toastStage = host.querySelector('[data-demo-id="toast-live-and-specimen"]');
+    assert.equal(toastStage.querySelectorAll('.agy-toast').length, 2);
+    host.querySelector('[data-empty-cta]').click();
+    assert.equal(toastStage.querySelectorAll('.agy-toast').length, 2, 'live toast does not delete static toast specimens');
 
     // Initial mount must NOT lock #host inert
     assert.equal(host.hasAttribute('inert'), false, '#host is not locked inert on initial mount');
