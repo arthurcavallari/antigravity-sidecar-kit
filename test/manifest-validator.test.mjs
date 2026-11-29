@@ -157,10 +157,24 @@ describe('manifest-validator', () => {
       const validBase = { command: 'node', args: ['launch.mjs'] };
       const validRes = validateSidecarJson({
         ...validBase,
-        sandbox: { allowed_http_hosts: ['api.example.com'], allowedHttpHosts: ['cdn.example.com'] },
+        sandbox: { allowed_http_hosts: ['api.example.com'] },
       });
       assert.equal(validRes.valid, true);
       assert.equal(validRes.warnings.length, 0);
+
+      const validCamelRes = validateSidecarJson({
+        ...validBase,
+        sandbox: { allowedHttpHosts: ['cdn.example.com'] },
+      });
+      assert.equal(validCamelRes.valid, true);
+      assert.equal(validCamelRes.warnings.length, 0);
+
+      const dupHosts = validateSidecarJson({
+        ...validBase,
+        sandbox: { allowed_http_hosts: ['api.example.com'], allowedHttpHosts: ['cdn.example.com'] },
+      });
+      assert.equal(dupHosts.valid, false);
+      assert.match(dupHosts.errors[0].message, /cannot specify both "allowed_http_hosts" and "allowedHttpHosts"/);
 
       const badType = validateSidecarJson({ ...validBase, sandbox: { allowed_http_hosts: [''] } });
       assert.equal(badType.valid, false);
@@ -184,6 +198,77 @@ describe('manifest-validator', () => {
       assert.equal(deprecatedCamel.warnings.length, 1);
       assert.equal(deprecatedCamel.warnings[0].ruleId, 'SIDECAR-DRIFT-04');
       assert.match(deprecatedCamel.warnings[0].message, /deprecated.*allowed_http_hosts/i);
+    });
+
+    it('accepts 2.35.2 sandbox.allowed_rpcs / allowedRpcs and rejects duplicate snake+camel keys, untrimmed whitespace, or invalid entries', () => {
+      const validBase = { command: 'node', args: ['launch.mjs'] };
+      const okSnake = validateSidecarJson({
+        ...validBase,
+        sandbox: {
+          allowed_rpcs: [
+            'GetUserStatus',
+            '/exa.language_server_pb.LanguageServerService/JetboxSubscribeToSummaries',
+            'exa.language_server_pb.LanguageServerService/GetUserStatus',
+            '/exa.language_server_pb.LanguageServerService/*',
+            '*',
+          ],
+        },
+      });
+      assert.equal(okSnake.valid, true);
+      assert.equal(okSnake.errors.length, 0);
+      assert.equal(okSnake.warnings.length, 0);
+
+      const okCamel = validateSidecarJson({
+        ...validBase,
+        hasWebUi: true,
+        restartPolicy: 'always',
+        agentPermissions: {
+          workspaceUris: ['file:///c:/repo'],
+          accessGrants: ['command(git status)'],
+          allowsUserInteractions: false,
+        },
+        sandbox: { allowedRpcs: [] },
+      });
+      assert.equal(okCamel.valid, true);
+      assert.equal(okCamel.errors.length, 0);
+
+      const badCamelPerms = validateSidecarJson({
+        ...validBase,
+        agentPermissions: {
+          accessGrants: ['command(*)', 'read_file(/)'],
+        },
+      });
+      assert.equal(badCamelPerms.valid, false);
+      assert.equal(badCamelPerms.errors.length, 2);
+
+      const dupUiAndSandbox = validateSidecarJson({
+        ...validBase,
+        has_web_ui: true,
+        hasWebUi: true,
+        restart_policy: 'always',
+        restartPolicy: 'always',
+        agent_permissions: { workspace_uris: [], workspaceUris: [] },
+        agentPermissions: {},
+        ui_config: { views: [{ entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE', title_bar_style: 'SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN', titleBarStyle: 'SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN' }] },
+        uiConfig: { views: [] },
+        sandbox: { allowed_rpcs: ['GetUserStatus'], allowedRpcs: [], disable_sandbox: false, disableSandbox: false },
+      });
+      assert.equal(dupUiAndSandbox.valid, false);
+      assert.equal(dupUiAndSandbox.errors.length, 8);
+
+      for (const bad of [
+        { allowed_rpcs: 'GetUserStatus' },
+        { allowed_rpcs: [''] },
+        { allowedRpcs: ['  '] },
+        { allowed_rpcs: ['  GetUserStatus  '] },
+        { allowed_rpcs: ['GetUserStatus\nRunCommand'] },
+        { allowed_rpcs: [42] },
+      ]) {
+        const res = validateSidecarJson({ ...validBase, sandbox: bad });
+        assert.equal(res.valid, false);
+        assert.equal(res.errors.length, 1);
+        assert.equal(res.errors[0].ruleId, 'SIDECAR-DRIFT-04');
+      }
     });
   });
 
