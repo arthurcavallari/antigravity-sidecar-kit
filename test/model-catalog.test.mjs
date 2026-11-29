@@ -370,4 +370,107 @@ describe('antigravity-sidecar-kit/models dynamic model catalog', () => {
     assert.equal(configOnly.families.geminiFlagship, '4 Neon');
     assert.equal(configOnly.families.geminiFast, '4 Hydrogen');
   });
+
+  it('handles 2.35.2 gemini-4-hydrogen-sonar, flashLite-only tieredModelIds, clientModelSorts, defaultOverrideModelConfig, and leavingSoon/thinkingLevel snapshot merges', () => {
+    const sonarAndFlashLite = parseAvailableModelsCatalog({
+      response: {
+        tieredModelIds: { flashLite: ['gemini-3.5-flash-lite'] },
+        models: {
+          'gemini-3.5-flash-lite': {
+            model: 'MODEL_PLACEHOLDER_M201',
+            displayName: 'Gemini 3.5 Flash Lite',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 1,
+          },
+          'gemini-2.5-flash': {
+            model: 'MODEL_PLACEHOLDER_M101',
+            displayName: 'Gemini 2.5 Flash',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 1,
+          },
+          'gemini-3.1-flash-image': {
+            model: 'MODEL_PLACEHOLDER_M102',
+            displayName: 'Gemini 3.1 Flash Image',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 1,
+          },
+          'gemini-4-hydrogen-sonar': {
+            model: 'MODEL_PLACEHOLDER_M578',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 1,
+          },
+          'gemini-4-hydrogen-high': {
+            model: 'MODEL_PLACEHOLDER_M525',
+            displayName: 'Gemini 4 Hydrogen (High)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 3,
+          },
+          'gemini-4-neon-xhigh': {
+            model: 'MODEL_PLACEHOLDER_M535',
+            displayName: 'Gemini 4 Neon (XHigh)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 100,
+          },
+        },
+      },
+    });
+    assert.equal(sonarAndFlashLite.byId.get('gemini-4-hydrogen-sonar').isFast, true);
+    assert.equal(sonarAndFlashLite.byId.get('gemini-4-hydrogen-sonar').isFlagship, false);
+    assert.equal(sonarAndFlashLite.byId.get('gemini-4-hydrogen-high').isFast, true);
+    assert.equal(sonarAndFlashLite.families.geminiFast, '4 Hydrogen');
+    assert.equal(sonarAndFlashLite.families.geminiFlagship, '4 Neon');
+
+    // Reversed clientModelConfigs respects clientModelSorts and defaultOverrideModelConfig
+    const sortedConfigOnly = parseAvailableModelsCatalog(
+      {},
+      {
+        defaultOverrideModelConfig: { modelOrAlias: { model: 'MODEL_PLACEHOLDER_M427' } },
+        clientModelSorts: [
+          {
+            groups: [
+              {
+                modelLabels: [
+                  'Gemini 4 Neon (XHigh)',
+                  'Gemini 4 Carbon (High)',
+                  'Gemini 4 Hydrogen (High)',
+                  'Claude Opus 5.5 (Medium)',
+                  'Claude Sonnet 5.5 (Medium)',
+                ],
+              },
+            ],
+          },
+        ],
+        clientModelConfigs: [
+          { modelId: 'claude-sonnet-5-5-medium', label: 'Claude Sonnet 5.5 (Medium)', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M404' } },
+          { modelId: 'claude-opus-5-5-medium', label: 'Claude Opus 5.5 (Medium)', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M401' } },
+          { modelId: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen (High)', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M525' } },
+          { modelId: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M427' }, tagTitle: 'Leaving Soon' },
+          { modelId: 'gemini-4-neon-xhigh', label: 'Gemini 4 Neon (XHigh)', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M535' } },
+        ],
+      }
+    );
+    assert.equal(sortedConfigOnly.defaultAgentModelId, 'gemini-4-carbon-high');
+    assert.equal(sortedConfigOnly.families.claudeFlagship, 'Opus 5.5');
+    assert.equal(sortedConfigOnly.families.claudeFast, 'Sonnet 5.5');
+    assert.equal(sortedConfigOnly.families.claudeTopEffort, 'Medium');
+    assert.equal(sortedConfigOnly.families.geminiFlagship, '4 Neon');
+
+    // Merging config-only snapshot clears removed Leaving Soon tag and preserves thinkingLevel
+    const merged = mergeModelCatalogSnapshots(
+      mergeModelCatalogSnapshots(sonarAndFlashLite.snapshot, sortedConfigOnly.snapshot),
+      parseAvailableModelsCatalog(
+        {},
+        {
+          clientModelConfigs: [
+            { modelId: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M427' } },
+            { modelId: 'gemini-4-neon-xhigh', label: 'Gemini 4 Neon (XHigh)', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M535' } },
+          ],
+        }
+      ).snapshot
+    );
+    assert.equal(merged.modelsBySlug['gemini-4-carbon-high'].leavingSoon, false);
+    assert.equal(merged.modelsBySlug['gemini-4-neon-xhigh'].thinkingLevel, 100);
+    assert.equal(Boolean(merged.modelsBySlug['gemini-3.5-flash-lite'].retired), false, 'config-only merge must not falsely retire GetAvailableModels-only subagent/tiered models');
+    assert.equal(Boolean(merged.modelsBySlug['gemini-4-hydrogen-sonar'].retired), false);
+  });
 });
