@@ -93,7 +93,7 @@ describe('llms.txt / llms-full.txt rendering', () => {
     const sdkOverviewHtml = readFileSync(join(outDir, 'sdk/overview/index.html'), 'utf8');
     assert.match(sdkOverviewHtml, /href="\.\.\/server\/index\.html"[^>]*><code[^>]*>\.\/server<\/code><\/a>/);
     assert.match(sdkOverviewHtml, /href="\.\.\/validator\/index\.html"[^>]*><code[^>]*>\.\/manifest-validator<\/code><\/a>/);
-    assert.match(full, /\[`\.\/server`\]\(https:\/\/example\.test\/kit\/sdk\/server\/\)/);
+    assert.ok(full.includes('[`./server`](https://example.test/kit/sdk/server/)'));
 
     // No raw markdown backticks in <meta name="description"> or role="tablist" aria-label across rendered HTML
     for (const page of PAGES) {

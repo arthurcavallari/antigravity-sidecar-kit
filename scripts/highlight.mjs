@@ -23,7 +23,7 @@ const JS_TOKEN_RE = new RegExp(
   'g'
 );
 
-const HTML_TAG_RE = /(<!--[\s\S]*?-->)|(<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?\s*\/?>)/g;
+const HTML_TAG_RE = /(<!--[\s\S]*?--!?>)|(<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?\s*\/?>)/g;
 const HTML_ATTR_RE = /(\s+)([.?]?[a-zA-Z0-9_:-]+)(?:(\s*=\s*)("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
 const CSS_TOKEN_RE = /(\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|(--[a-zA-Z0-9_-]+)|(@[a-zA-Z-]+)|\b(\d+(?:\.\d+)?(?:px|rem|em|vh|vw|dvh|dvw|svh|ms|s|%)?)\b/g;
 const BASH_TOKEN_RE = /(#[^\n]*)|("(?:\\.|[^"\\])*"|'[^']*')|(\s--?[a-zA-Z0-9_-]+)|\b(npm|npx|node|cd|git|agy|mkdir|rm|cp)\b/g;

@@ -4,7 +4,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, statSync, watch } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,11 +30,36 @@ function isInsideRoot(canonicalRoot, targetPath) {
   return t === r || t.startsWith(r + sep);
 }
 
-function resolveSafeAssetPath(canonicalRoot, rawUrlPath) {
+function indexSafeAssets(canonicalRoot) {
+  const files = new Map();
+  const dirs = new Map([['', '/']]);
+  const walk = (absDir, relPrefix) => {
+    for (const entry of readdirSync(absDir, { withFileTypes: true })) {
+      const fullPath = join(absDir, entry.name);
+      const relKey = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      let realTarget;
+      try {
+        realTarget = realpathSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (!isInsideRoot(canonicalRoot, realTarget)) continue;
+      if (entry.isDirectory()) {
+        dirs.set(relKey, `/${relKey}/`);
+        walk(realTarget, relKey);
+      } else if (entry.isFile()) {
+        files.set(relKey, realTarget);
+      }
+    }
+  };
+  walk(canonicalRoot, '');
+  return { files, dirs };
+}
+
+function resolveSafeAssetPath(assetIndex, rawUrlPath) {
   const [noHash] = rawUrlPath.split('#');
   const qIdx = noHash.indexOf('?');
   const rawPathname = qIdx >= 0 ? noHash.slice(0, qIdx) : noHash;
-  const rawQuery = qIdx >= 0 ? noHash.slice(qIdx) : '';
   let decoded;
   try {
     decoded = decodeURIComponent(rawPathname);
@@ -44,25 +69,21 @@ function resolveSafeAssetPath(canonicalRoot, rawUrlPath) {
   if (decoded.includes('\0') || decoded.includes('\\')) {
     return { status: 403 };
   }
-  const rel = decoded.replace(/^\/+/, '');
-  let candidate = resolve(canonicalRoot, rel);
-  if (!isInsideRoot(canonicalRoot, candidate)) {
+  const parts = decoded.split('/').filter(Boolean);
+  if (parts.some((seg) => seg === '.' || seg === '..')) {
     return { status: 403 };
   }
-  if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+  const relKey = parts.join('/');
+  const dirSlashPath = assetIndex.dirs.get(relKey);
+  if (dirSlashPath !== undefined) {
     if (!rawPathname.endsWith('/')) {
-      return { status: 302, location: `${rawPathname}/${rawQuery}` };
+      return { status: 302, location: dirSlashPath };
     }
-    candidate = join(candidate, 'index.html');
+    const idxFile = assetIndex.files.get(relKey ? `${relKey}/index.html` : 'index.html');
+    return idxFile ? { status: 200, filePath: idxFile } : { status: 404 };
   }
-  if (!existsSync(candidate) || !statSync(candidate).isFile()) {
-    return { status: 404 };
-  }
-  const realTarget = realpathSync(candidate);
-  if (!isInsideRoot(canonicalRoot, realTarget)) {
-    return { status: 403 };
-  }
-  return { status: 200, filePath: realTarget };
+  const hitFile = assetIndex.files.get(relKey);
+  return hitFile ? { status: 200, filePath: hitFile } : { status: 404 };
 }
 
 function listenWithFallback(server, requestedPort) {
@@ -118,6 +139,7 @@ export async function startDocsDevServer(options = {}) {
     buildDocsSite({ outDir, devReload: true });
   }
   const canonicalRoot = realpathSync(outDir);
+  let assetIndex = indexSafeAssets(canonicalRoot);
   const sseClients = new Set();
   const watchers = [];
   let rebuildTimer = null;
@@ -143,9 +165,8 @@ export async function startDocsDevServer(options = {}) {
     if (basePath) {
       const qIdx = urlStr.indexOf('?');
       const pathname = qIdx >= 0 ? urlStr.slice(0, qIdx) : urlStr;
-      const query = qIdx >= 0 ? urlStr.slice(qIdx) : '';
       if (pathname === '/' || pathname === basePath) {
-        res.writeHead(302, { Location: `${basePath}/${query}` });
+        res.writeHead(302, { Location: `${basePath}/` });
         res.end();
         return;
       }
@@ -154,10 +175,10 @@ export async function startDocsDevServer(options = {}) {
         res.end('Not Found (outside basePath)');
         return;
       }
-      scopedUrl = pathname.slice(basePath.length) + query;
+      scopedUrl = pathname.slice(basePath.length);
     }
 
-    const resolved = resolveSafeAssetPath(canonicalRoot, scopedUrl);
+    const resolved = resolveSafeAssetPath(assetIndex, scopedUrl);
     if (resolved.status === 302) {
       res.writeHead(302, { Location: `${basePath}${resolved.location}` });
       res.end();
@@ -188,6 +209,7 @@ export async function startDocsDevServer(options = {}) {
         if (err) {
           console.error(`[docs:dev] Rebuild failed:\n${stderr || err.message}`);
         } else {
+          assetIndex = indexSafeAssets(canonicalRoot);
           for (const client of sseClients) {
             client.write('event: reload\ndata: {}\n\n');
           }

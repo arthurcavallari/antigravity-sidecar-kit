@@ -188,7 +188,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
 
       const llms = readFileSync(join(outDir, 'llms.txt'), 'utf8');
       const llmsFull = readFileSync(join(outDir, 'llms-full.txt'), 'utf8');
-      assert.match(llms, /https:\/\/arthurcavallari\.github\.io\/antigravity-sidecar-kit\/components\/tabs\//);
+      assert.ok(llms.includes('https://arthurcavallari.github.io/antigravity-sidecar-kit/components/tabs/'));
       assert.match(llmsFull, /Tabs & Tab Strip/);
       assert.ok(existsSync(join(outDir, 'assets', 'themes.js')));
       const themesCtx = { window: {} };
@@ -219,8 +219,10 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
         err.name = 'SecurityError';
         throw err;
       };
-      Object.defineProperty(win, 'localStorage', { get: securityErr });
-      Object.defineProperty(win, 'sessionStorage', { get: securityErr });
+      const prevLocal = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const prevSession = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+      Object.defineProperty(win, 'localStorage', { configurable: true, get: securityErr });
+      Object.defineProperty(win, 'sessionStorage', { configurable: true, get: securityErr });
 
       let copiedText = '';
       const mockNav = {
@@ -346,6 +348,10 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       const resolvedHref = win.AgyDocsClient.resolveRouteHref('/sdk/rpc/', '#call-ls-rpc');
       assert.equal(resolvedHref, '../../sdk/rpc/index.html#call-ls-rpc');
       assert.equal(win.AgyDocsClient.resolveRouteHref('/', ''), '../../index.html');
+      if (prevLocal) Object.defineProperty(globalThis, 'localStorage', prevLocal);
+      else delete globalThis.localStorage;
+      if (prevSession) Object.defineProperty(globalThis, 'sessionStorage', prevSession);
+      else delete globalThis.sessionStorage;
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

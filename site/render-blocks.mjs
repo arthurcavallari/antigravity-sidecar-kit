@@ -36,7 +36,7 @@ function formatCodeSpans(rawText) {
 export function formatInlineText(rawText) {
   const src = String(rawText ?? '');
   const out = [];
-  const tokenRe = /(`[^`]+`|\[((?:`[^`]+`|[^\]])+)\]\(((?:https?:\/\/|\.\.?\/|#)[^)\s]+)\))/g;
+  const tokenRe = /(`[^`\r\n]+`|\[((?:`[^`\r\n]+`|[^`\]\r\n])+)\]\(((?:https?:\/\/|\.\.?\/|#)[^)\s]+)\))/g;
   let last = 0;
   let m;
   while ((m = tokenRe.exec(src)) !== null) {
