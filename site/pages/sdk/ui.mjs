@@ -4,7 +4,7 @@ export default {
   section: 'Backend & Plugin SDK',
   title: 'UI Assembler & Test DOM (`./ui`)',
   description:
-    'Node-side `AgyUI` CSS/JS module resolvers, subset bundlers (`buildAgyUiCss`, `buildAgyUiJs`), and `attachAgyUI` helper for `linkedom` / `node:test` unit suites.',
+    'Resolves and bundles the `AgyUI` CSS and JS for chosen modules (`buildAgyUiCss`, `buildAgyUiJs`), and loads `AgyUI` into `linkedom` for `node:test` suites (`attachAgyUI`).',
   subpaths: ['./ui'],
   coveredExports: {
     './ui': [
@@ -29,7 +29,7 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: '`attachAgyUI(window, { modules })` installs missing DOM event/tabIndex polyfills on lightweight DOM implementations (`linkedom`) and evaluates `AgyUI` Custom Elements and helpers without launching a headless browser:',
+          text: 'Install a DOM implementation first: `npm i -D linkedom`. `attachAgyUI(window, { modules })` installs missing DOM event/tabIndex polyfills on lightweight DOM implementations (`linkedom`) and evaluates the `AgyUI` JavaScript (Custom Elements and helpers) without a headless browser. No CSS is loaded:',
         },
         {
           type: 'code',
@@ -56,13 +56,13 @@ window.document.body.appendChild(sw);`,
         ['ALL_AGY_UI_MODULES', 'readonly string[]', 'Frozen tuple `["core", "tabs", "tab-drag", "layout", "overlays", "controls", "surfaces"]`.'],
         ['AGY_UI_CSS_MODULES', 'Readonly<Record<string, string>>', 'Frozen map of module name -> raw `.css` file contents.'],
         ['AGY_UI_JS_MODULES', 'Readonly<Record<string, string>>', 'Frozen map of module name -> concatenated `.js` file contents.'],
-        ['AGY_UI_CSS', 'string', 'Complete pre-assembled CSS bundle containing all 7 modules.'],
-        ['AGY_UI_JS', 'string', 'Complete pre-assembled browser JS bundle containing all 7 modules + `enabledModules` footer.'],
+        ['AGY_UI_CSS', 'string', 'CSS for all 7 modules (`buildAgyUiCss("all")`).'],
+        ['AGY_UI_JS', 'string', 'JS for all 7 modules plus the `enabledModules` footer (`buildAgyUiJs("all")`).'],
         ['readModuleCss', 'readModuleCss(mod) -> string', 'Returns the CSS string for a single `mod` name (`""` if unknown).'],
         ['readModuleJs', 'readModuleJs(mod) -> string', 'Returns the JS string for a single `mod` name (`""` if unknown).'],
-        ['resolveAgyUiModules', 'resolveAgyUiModules(modules?) -> string[]', 'Normalizes `"all"`, comma-separated strings, or arrays into a deduplicated valid module list with `"core"` always first.'],
-        ['buildAgyUiCss', 'buildAgyUiCss(modules = "all") -> string', 'Concatenates CSS solely for the resolved module subset.'],
-        ['buildAgyUiJs', 'buildAgyUiJs(modules = "all") -> string', 'Concatenates JS solely for the resolved module subset and stamps `window.AgyUI.enabledModules`.'],
+        ['resolveAgyUiModules', 'resolveAgyUiModules(modules?) -> string[]', 'Accepts `"all"`, a falsy value (both mean all modules), a comma-separated string, or an array. Unknown names are dropped silently and duplicates removed. If `"core"` is missing it is prepended; otherwise caller order is kept.'],
+        ['buildAgyUiCss', 'buildAgyUiCss(modules = "all") -> string', 'Concatenates the CSS of the resolved modules.'],
+        ['buildAgyUiJs', 'buildAgyUiJs(modules = "all") -> string', 'Concatenates the JS of the resolved modules and stamps `window.AgyUI.enabledModules`.'],
         ['installDomPolyfills', 'installDomPolyfills(win) -> void', 'Polyfills `MouseEvent`, `PointerEvent`, `KeyboardEvent`, `WheelEvent`, and `HTMLElement.prototype.tabIndex` on minimal DOM windows.'],
         ['attachAgyUI', 'attachAgyUI(globalObj?, { modules? }) -> AgyUI', 'Binds `AgyUI` and Custom Elements onto `globalObj` (`window`) and returns `win.AgyUI`.'],
       ],

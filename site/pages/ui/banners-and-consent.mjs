@@ -4,8 +4,8 @@ export default {
   section: 'Components',
   title: 'Banners & Consent Bars',
   description:
-    'Inline callout banners (`.agy-banner`) matching Antigravity 2.29 `agy-callout` tokens and Tier-3 user-interaction consent prompts (`.agy-consent-bar`).',
-  uiModules: ['overlays'],
+    'Provides inline callout banners (`.agy-banner`) styled after Antigravity 2.29 callouts, and `.agy-consent-bar`, a styled prompt for asking the user before the sidecar messages the agent.',
+  uiModules: ['overlays', 'controls'],
   subpaths: ['./ui'],
   demos: [
     {
@@ -16,18 +16,18 @@ export default {
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<div class="agy-banner ok">Manifest validation passed.</div>
-<div class="agy-banner warn">Using cached runtime.json credentials.</div>
+<div class="agy-banner warn">Using cached credentials.</div>
 <div class="agy-banner err">Connection refused on loopback port.</div>
 <div class="agy-banner update">
-  <span>Update available (v1.9.0)</span>
+  <span>Update available (v1.11.0)</span>
   <button type="button" class="agy-btn agy-btn-xs agy-btn-primary">Update</button>
 </div>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html } = window.AgyUI;
 
@@ -46,11 +46,11 @@ const banner = html\`
       id: 'consent-bar-demo',
       heading: 'Agent Action Consent Bar (`.agy-consent-bar`)',
       description:
-        'Amber confirmation bar for gating Tier-3 `notifyAgent` / `agent.sendMessage` prompts behind explicit user approval. Switch width to `Aux 340px` to preview responsive action wrapping.',
+        'Amber prompt (styling only) to show before calling `AgyShell.notifyAgent()` or `window.sidecar.agent.sendMessage()`. Sidecars that do this are classified `TIER_3_AGENT_CONTROL` in Hangar. Call the API from the Allow button handler yourself. Set the demo width to "Aux 340px" to see the actions wrap.',
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<div class="agy-consent-bar">
   <span>Send diagnostic report to active conversation?</span>
@@ -61,7 +61,7 @@ const banner = html\`
 </div>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html } = window.AgyUI;
 
@@ -84,12 +84,13 @@ const bar = html\`
       heading: 'Banner & Consent Bar Classes (`overlays.css`)',
       columns: ['Class', 'Aliases', 'Description'],
       rows: [
-        ['.agy-banner', 'Base callout', '`10px 12px` padding, `16px` Onyx radius, `--agy-card` fill, `1px solid var(--agy-rule)` border.'],
+        ['.agy-banner', '—', 'Callout box: `10px 12px` padding, `--text-base` (14px) text, `10px` bottom margin, `--agy-card` fill, `1px solid var(--agy-rule)` border. Radius `--nux-radius-lg` (16px under Onyx), else `--radius-lg` / 8px.'],
         ['.agy-banner.ok', '.is-success', 'Green success tint (`--agy-ok`).'],
         ['.agy-banner.warn', '.is-warning', 'Amber warning tint (`--agy-warn`).'],
         ['.agy-banner.err', '.is-error', 'Red error tint (`--agy-err`).'],
-        ['.agy-banner.update', '.is-info, .accent', 'Space-between flex row tinted with `12%` `--agy-accent` for inline CTA buttons.'],
-        ['.agy-consent-bar', '+ .agy-consent-actions', 'Wrapping amber confirmation prompt for user-approved agent/workspace actions.'],
+        ['.agy-banner.update', '.is-info, .accent', 'Accent-tinted (12% `--agy-accent` fill, 35% border) wrapping flex row with `justify-content: space-between`, for a message plus a CTA button. `.is-info` and `.accent` apply the same layout.'],
+        ['.agy-consent-bar', '—', 'Wrapping amber confirmation prompt for user-approved agent/workspace actions.'],
+        ['.agy-consent-actions', '—', 'Non-shrinking flex group (`gap: 6px`) for the consent bar buttons.'],
       ],
     },
   ],

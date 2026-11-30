@@ -1,11 +1,11 @@
-export default {
+﻿export default {
   id: 'components-toggle-group',
   route: '/components/toggle-group/',
   section: 'Components',
   title: 'Toggle Group',
   description:
-    'Segmented pill selector (`<agy-toggle-group>` & `createToggleGroup`) supporting inline and equal-column grid layouts, count badges, and roving tabindex.',
-  uiModules: ['tabs'],
+    'Renders a segmented pill selector (`<agy-toggle-group>`, `createToggleGroup`) in inline or equal-column grid layouts, with count pills and roving tabindex.',
+  uiModules: ['tabs', 'surfaces'],
   subpaths: ['./ui'],
   coveredElements: ['agy-toggle-group'],
   coveredBrowserGlobals: {
@@ -65,7 +65,7 @@ const toggleEl = html\`
 </agy-toggle-group>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'JavaScript (AgyUI.*)',
           lang: 'js',
           code: `window.AgyUI.createToggleGroup(containerEl, [
   { id: 'day', label: '24h' },
@@ -82,16 +82,16 @@ const toggleEl = html\`
       heading: '`<agy-toggle-group>` & `createToggleGroup` API',
       columns: ['Symbol / Member', 'Type', 'Default', 'Description'],
       rows: [
-        ['<agy-toggle-group>', 'Custom Element', '—', 'Upgrades pre-rendered `.agy-toggle-item` buttons or renders `.items` descriptors; dispatches `change` (`{ detail: { value } }`).'],
+        ['<agy-toggle-group>', 'Custom Element', '—', 'Without `.items`, it upgrades existing `.agy-toggle-item` children; each button\'s value comes from `data-toggle-id`, `data-id`, `data-value`, `data-ttl`, `data-tab`, `data-subtab`, `data-scope`, or `data-cat` (first present), and a button with none of these never emits `change`. Assigning `.items` replaces all children. Dispatches `change` (`detail: { value }`, bubbles) on every click or arrow-key selection, including a click on the already-active item.'],
         ['items', 'Array<{ id, label, count?, title?, disabled?, dataset? }>', '[]', 'Item descriptors rendered as `.agy-toggle-item` buttons.'],
-        ['value / activeId', 'string', '""', 'Currently selected item identifier (`activeId` aliases `value`).'],
-        ['layout', '"inline" | "grid"', '"inline"', 'Controls inline shrink-wrap vs equal-width CSS Grid columns.'],
-        ['createToggleGroup', 'createToggleGroup(containerEl, items, opts)', 'void', 'Imperative helper rendering items into `containerEl` with `opts.activeId`, `opts.layout`, and `opts.onChange(id, event)`.'],
+        ['value / activeId', 'string', '""', 'Selected item id. Reads the `value` attribute; the property does not reflect back to it.'],
+        ['layout', '"inline" | "grid"', '"inline"', 'Reads the `layout` attribute; `grid` sets `--agy-toggle-cols` to the item count.'],
+        ['createToggleGroup', 'createToggleGroup(containerEl, items, opts)', '—', 'Clears `containerEl` and renders `items` as `.agy-toggle-item` buttons (returns `undefined`). `opts.activeId` selects one item; `opts.layout: \'grid\'` sets equal columns; `opts.onChange(id, event)` fires on every click or arrow-key move. Call again to re-render.'],
       ],
     },
   ],
   a11y: [
     'Maintains roving `tabindex="0"` on the active item (`-1` on siblings) and cycles selection with `ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, `Home`, and `End`.',
-    'Automatically synchronizes `role="radio"` + `aria-checked` in single-select mode, `role="tab"` + `aria-selected` when `role="tablist"` is set, or `aria-pressed` when `role="group"` / `mode="multi"` is set.',
+    'Single-select items get `role="radio"` and `aria-checked` only (no `aria-selected`). With `role="tablist"` on the container, items get `role="tab"` and `aria-selected`. With `role="group"` or `mode="multi"`, items get `aria-pressed` mirrored from their `.active` class; you toggle `.active` in your own click handler, and the element emits no `change`. Multi mode works only with pre-rendered buttons.',
   ],
 };

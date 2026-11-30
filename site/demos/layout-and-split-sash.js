@@ -10,7 +10,7 @@
     const strip = AgyUI.el('div', { className: 'agy-tab-strip' });
     AgyUI.reconcileTabStrip(strip, [
       { id: 'main', label: 'Cockpit', icon: 'dock_to_right', active: true },
-      { id: 'events', label: 'Events', icon: 'bolt', badge: '4', active: false },
+      { id: 'events', label: 'Events', icon: 'bolt', badgeText: '4', active: false },
     ]);
     const actions = AgyUI.el(
       'div',
@@ -69,7 +69,7 @@
     function syncLabels() {
       const pct = Math.round(ratio * 100);
       leftPane.textContent = `Left Pane (${pct}%)`;
-      rightPane.textContent = `Right Pane (${100 - pct}%) — drag sash or use Arrow keys`;
+      rightPane.textContent = `Right Pane (${100 - pct}%): drag the sash or use Arrow keys`;
       leftPane.style.width = `${pct}%`;
     }
 

@@ -66,6 +66,10 @@
   line-height: 1.25rem;
   color: var(--agy-ink);
   min-width: 0;
+}
+
+.agy-card-title > span:not(.agy-badge, .agy-status-dot, .agy-count-pill, .agy-tab-icon) {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

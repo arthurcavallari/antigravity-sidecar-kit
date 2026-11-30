@@ -2,9 +2,9 @@ export default {
   id: 'sdk-models',
   route: '/sdk/models/',
   section: 'Backend & Plugin SDK',
-  title: 'Dynamic Model Catalog (`./models`)',
+  title: 'Model Catalog (`./models`)',
   description:
-    'Structural Language Server model catalog parser (`parseAvailableModelsCatalog`) deriving flagship/fast tiers, canonical thinking efforts, and context ceilings without hardcoded model codenames.',
+    'Parses Language Server model lists (`parseAvailableModelsCatalog`) into lookup maps, a persistable snapshot, thinking efforts, context ceilings and flagship/fast family labels, with built-in label defaults when the response lacks matching models.',
   subpaths: ['./models'],
   coveredExports: {
     './models': [
@@ -26,18 +26,22 @@ export default {
       heading: 'Parsing `GetAvailableModels` & `GetCascadeModelConfigData` Metadata',
       blocks: [
         {
+          type: 'p',
+          text: '`callLsRpc` needs `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN`, which Antigravity injects into sidecars it launches. Outside Antigravity it throws. `byId`, `byEnum` and `byLabelLower` are `Map`s and `fastFamilySlugs` is a `Set`. `families` holds the display strings `{ geminiFlagship, geminiFast, claudeFlagship, claudeFast, geminiTopEffort, claudeTopEffort }`.',
+        },
+        {
           type: 'code',
           lang: 'js',
           label: 'models.mjs',
           code: `import { callLsRpc } from 'antigravity-sidecar-kit/rpc';
-import { parseAvailableModelsCatalog, cleanModelBadgeLabel } from 'antigravity-sidecar-kit/models';
+import { parseAvailableModelsCatalog } from 'antigravity-sidecar-kit/models';
 
 const [availRes, modelConfigData] = await Promise.all([
   callLsRpc('GetAvailableModels', {}),
   callLsRpc('GetCascadeModelConfigData', {}),
 ]);
 const catalog = parseAvailableModelsCatalog(availRes, modelConfigData);
-// catalog.orderedModelIds, catalog.byId, catalog.defaultAgentModelId, catalog.snapshot`,
+// catalog.byId.get(id), catalog.orderedModelIds, catalog.defaultAgentModelId, catalog.families.geminiFlagship, catalog.snapshot`,
         },
       ],
     },
@@ -48,16 +52,16 @@ const catalog = parseAvailableModelsCatalog(availRes, modelConfigData);
       heading: 'Exports (`antigravity-sidecar-kit/models`)',
       columns: ['Symbol', 'Signature / Type', 'Description'],
       rows: [
-        ['CANONICAL_THINKING_EFFORTS', 'Readonly<Record<string, string>>', 'Frozen map normalizing `minimal`, `low`, `med`/`medium`, `high`, `extra_high`/`xhigh`, and `max` to display labels.'],
-        ['parseAvailableModelsCatalog', 'parseAvailableModelsCatalog(availRes, modelConfigData?, nowIso?) -> ModelCatalog', 'Extracts `{ snapshot, byId, byEnum, byLabelLower, fastFamilySlugs, tieredModelIds, defaultAgentModelId, orderedModelIds, families }` from LS responses.'],
-        ['mergeModelCatalogSnapshots', 'mergeModelCatalogSnapshots(prevSnapshot, nextSnapshot) -> Snapshot', 'Merges raw `catalog.snapshot` objects while preserving known metadata for temporarily omitted model IDs.'],
+        ['CANONICAL_THINKING_EFFORTS', 'Readonly<Record<string, string>>', 'Frozen map from lowercase effort keys to labels: `minimal` -> Minimal, `low` -> Low, `med` / `medium` -> Medium, `high` -> High, `extra_high` / `xhigh` -> XHigh, `max` -> Max.'],
+        ['parseAvailableModelsCatalog', 'parseAvailableModelsCatalog(availRes, modelConfigData?, nowIso?) -> ModelCatalog', 'Extracts `{ snapshot, byId, byEnum, byLabelLower, fastFamilySlugs, tieredModelIds, defaultAgentModelId, orderedModelIds, families }` from LS responses. The context ceiling is the per-model `ceiling` read from `CASCADE_USE_EXPERIMENT_CHECKPOINTER.max_token_limit`. Retired models are excluded from family picks.'],
+        ['mergeModelCatalogSnapshots', 'mergeModelCatalogSnapshots(prevSnapshot, nextSnapshot) -> Snapshot', 'Returns a snapshot with `next`\'s entries merged over `prev`. IDs missing from an authoritative `next` (one with `orderedModelIds` or `defaultAgentModelId`) are kept with `retired: true`.'],
         ['hydrateCatalogFromSnapshot', 'hydrateCatalogFromSnapshot(snapshotObj) -> ModelCatalog', 'Restores a full `ModelCatalog` lookup index from a persisted `snapshot` object.'],
-        ['extractExplicitEffort', 'extractExplicitEffort(rawLabel?, modelId?) -> string', 'Extracts explicit `(High)` / `(Max)` label suffixes or `-high` / `-xhigh` slug suffixes in linear time.'],
-        ['extractThinkingEffort', 'extractThinkingEffort(rawLabel?, modelId?) -> string', 'Resolves explicit effort or structural orchestrator effort defaults when present.'],
-        ['mapThinkingLevel', 'mapThinkingLevel(level, rawLabel?, modelId?) -> string', 'Maps numeric protobuf thinking levels (`1..5`, `7`, `>=100`) or `THINKING_LEVEL_*` enums to canonical labels.'],
-        ['cleanModelBadgeLabel', 'cleanModelBadgeLabel(rawLabel, modelId?) -> string', 'Formats a compact UI badge string stripping redundant vendor prefixes and parenthetical noise.'],
-        ['stripModelSuffixAndVendor', 'stripModelSuffixAndVendor(rawLabel) -> string', 'Removes leading vendor names and trailing `(High)` / `(Thinking)` suffixes in polynomial-safe linear scans.'],
-        ['stripModelFamilySlug', 'stripModelFamilySlug(modelId) -> string', 'Normalizes raw model IDs down to their base family slug by stripping effort and date/version suffixes.'],
+        ['extractExplicitEffort', 'extractExplicitEffort(rawLabel?, modelId?) -> string', 'Extracts explicit `(High)` / `(Max)` label suffixes or `-high` / `-xhigh` slug suffixes.'],
+        ['extractThinkingEffort', 'extractThinkingEffort(rawLabel?, modelId?) -> string', 'Explicit effort from the label or ID suffix; otherwise `"XHigh"` for non-custom orchestrator models containing "neon", `"High"` for other orchestrators, else `""`.'],
+        ['mapThinkingLevel', 'mapThinkingLevel(level, rawLabel?, modelId?) -> string', 'Numeric levels: 1 -> Low, 2 -> Medium, 3 -> High, 4 -> Minimal, 5, 7 or >=100 -> XHigh. Strings `THINKING_LEVEL_<EFFORT>` map via `CANONICAL_THINKING_EFFORTS`. A "(Max)" label suffix returns Max.'],
+        ['cleanModelBadgeLabel', 'cleanModelBadgeLabel(rawLabel?, modelId?) -> string', 'Returns `rawLabel` trimmed if non-empty. Otherwise Title-Cases `modelId` (dropping an effort suffix and re-appending it as " (High)" etc.). Returns "Gemini" when both are empty. Does not strip vendors; use `stripModelSuffixAndVendor` for that.'],
+        ['stripModelSuffixAndVendor', 'stripModelSuffixAndVendor(rawLabel) -> string', 'Removes one trailing effort suffix ((Max), (XHigh), (High), (Medium), (Med), (Low), (Minimal)) and a leading "Gemini " or "Claude ". Other suffixes such as (Thinking) are kept.'],
+        ['stripModelFamilySlug', 'stripModelFamilySlug(modelId) -> string', 'Lowercases `modelId`, drops a "-tiered" segment and everything after it, and removes one trailing effort suffix (-high, -xhigh, ...). Date and version segments are kept.'],
       ],
     },
   ],

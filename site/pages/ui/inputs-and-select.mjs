@@ -4,8 +4,8 @@ export default {
   section: 'Components',
   title: 'Inputs, Search & Select',
   description:
-    'Antigravity Customizations-matched search boxes (`.agy-search-box`), pill selects (`.agy-select`), text fields (`.agy-input`), and labelled form stacks (`renderField`).',
-  uiModules: ['controls'],
+    'Styles a search box (`.agy-search-box`), pill select (`.agy-select`), text field (`.agy-input`), and labelled field helper (`renderField`) to match the search field in Antigravity\'s Customizations panel.',
+  uiModules: ['controls', 'layout'],
   subpaths: ['./ui'],
   coveredBrowserGlobals: {
     AgyUI: ['renderField'],
@@ -15,18 +15,19 @@ export default {
       id: 'inputs-search-select',
       heading: 'Search Box & Pill Select',
       description:
-        '`.agy-search-input` is a 32px pill filled with `--agy-sunken` and a leading 8px icon; `.agy-select` sets an opaque `--agy-card` background on `<option>` and `<optgroup>` so Chromium dropdown lists stay legible in dark mode.',
+        '`.agy-search-input` is a 32px pill on `--agy-sunken`, with 28px left padding for an icon (`> svg` or `.agy-search-icon`) inset 8px from the edge. `.agy-select` sets an opaque `--agy-card` background on `<option>` and `<optgroup>` so Chromium dropdown lists stay legible in dark mode.',
       defaultWidth: 'full',
       snippets: [
         {
           label: 'HTML / Custom Element',
           lang: 'html',
           code: `<div class="agy-search-box">
+  <!-- AgyUI.iconSvg('search', 15, 'agy-search-icon') -->
   <input type="search" class="agy-search-input" placeholder="Search trajectories..." />
 </div>
-<select class="agy-select" aria-label="Filter tier">
-  <option value="all">All Tiers</option>
-  <option value="t1">Tier 1 — Telemetry</option>
+<select class="agy-select" aria-label="Filter status">
+  <option value="all">All</option>
+  <option value="running">Running</option>
 </select>`,
         },
         {
@@ -49,7 +50,7 @@ const filterBar = html\`
       id: 'inputs-form-fields',
       heading: 'Labelled Form Fields, Textarea & Invalid State (`renderField`)',
       description:
-        '`AgyUI.renderField()` wires `<label for="...">`, `aria-required`, and `aria-describedby` help text automatically. Add `.is-invalid` on `.agy-form-field` or `aria-invalid="true"` on `.agy-input` for error styling.',
+        '`AgyUI.renderField()` adds `<label for="...">`, `aria-required`, and `aria-describedby` help text. Add `.is-invalid` on `.agy-form-field` or `aria-invalid="true"` on `.agy-input` for error styling.',
       defaultWidth: 'full',
       snippets: [
         {
@@ -62,7 +63,7 @@ const filterBar = html\`
 </div>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'JavaScript (AgyUI.*)',
           lang: 'js',
           code: `const fieldHtml = window.AgyUI.renderField({
   id: 'sidecar-id',
@@ -82,7 +83,7 @@ const filterBar = html\`
       heading: 'Form Controls API & Classes',
       columns: ['Symbol / Class', 'Signature / Element', 'Description'],
       rows: [
-        ['renderField', 'renderField({ id, label?, help?, placeholder?, value?, type?, required?, multiline?, attrs? })', 'Throws if `id` is omitted; returns escaped `.agy-form-field` HTML with linked `<label>` and `#<id>-help` description.'],
+        ['renderField', 'renderField({ id, label?, help?, placeholder?, value?, type?, required?, multiline?, attrs? })', 'Returns an `.agy-form-field` HTML string: `<label for>`, `input.agy-input` (or `textarea` when `multiline`), and `<p id="<id>-help">` referenced by `aria-describedby`. `required` adds `required aria-required="true"`. All values are escaped except `attrs`, which is inserted verbatim. A falsy `value` (including `0`) is omitted. Throws `Error(\'renderField needs an id\')`.'],
         ['.agy-search-box / .agy-search-input', 'div > svg + input[type="search"]', '32px pill search input with leading icon highlight on `:focus-within`.'],
         ['.agy-select', 'select.agy-select', '28px pill `<select>` with opaque `--agy-card` option list styling.'],
         ['.agy-input', 'input.agy-input / textarea.agy-input', '32px pill text input (`12px` radius with `min-height: 64px` and vertical resize when applied to `<textarea>`).'],

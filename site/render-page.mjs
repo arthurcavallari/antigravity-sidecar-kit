@@ -16,6 +16,7 @@ import {
   slugifyHeading,
   stripBackticks,
 } from './render-blocks.mjs';
+import { renderBadgesHtml } from './page-meta.mjs';
 
 export { slugifyHeading };
 
@@ -183,12 +184,7 @@ export function renderPageHtml(page, ctx = {}) {
     );
   }
 
-  const badgesHtml = [
-    ...(page.subpaths || []).map(
-      (s) => `<span class="agy-badge accent">antigravity-sidecar-kit${escHtml(s === '.' ? '' : s.slice(1))}</span>`
-    ),
-    ...(page.uiModules || []).map((m) => `<span class="agy-badge ok">ui module: ${escHtml(m)}</span>`),
-  ].join('');
+  const badgesHtml = renderBadgesHtml(page, rootPrefix);
 
   const pageIdx = allPages.findIndex((p) => p.route === page.route);
   const prevPage = pageIdx > 0 ? allPages[pageIdx - 1] : null;

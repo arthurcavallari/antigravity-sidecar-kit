@@ -4,7 +4,7 @@ export default {
   section: 'Backend & Plugin SDK',
   title: 'Connect Framing & WebSockets (`./binary-stream`)',
   description:
-    'Zero-dependency Connect 5-byte binary envelope framing (`encodeConnectFrame`, `parseConnectFrames`) and token-authenticated RFC 6455 WebSocket upgrade handler (`attachWebSocketRoute`).',
+    'Encodes and decodes Connect stream frames and serves WebSocket routes on the sidecar\'s HTTP server (`attachWebSocketRoute`).',
   subpaths: ['./binary-stream'],
   coveredExports: {
     './binary-stream': [
@@ -22,8 +22,12 @@ export default {
   sections: [
     {
       id: 'authenticated-websocket-routes',
-      heading: 'Token-Authenticated Loopback WebSockets (`attachWebSocketRoute`)',
+      heading: 'WebSocket Routes with Origin and Token Checks (`attachWebSocketRoute`)',
       blocks: [
+        {
+          type: 'p',
+          text: 'Connect RPC (used by the Antigravity Language Server) frames each streamed message as 1 flag byte (`0x01` = compressed, `0x02` = end-of-stream) + a 4-byte big-endian length + payload. The Connect functions parse that framing. The WebSocket functions implement RFC 6455 for browser clients of your sidecar. Browsers cannot set headers on `new WebSocket()`, so pass the UI token as `?token=`.',
+        },
         {
           type: 'code',
           lang: 'js',
@@ -49,13 +53,13 @@ const route = attachWebSocketRoute(httpServer, '/ws/stream', {
       columns: ['Symbol', 'Signature / Value', 'Description'],
       rows: [
         ['encodeConnectFrame', 'encodeConnectFrame(payload, flags = 0) -> Buffer', 'Encodes an object, string, or `Buffer` with a 1-byte Connect flags header + 4-byte big-endian byte length.'],
-        ['decodeConnectFrame', 'decodeConnectFrame(buffer, opts?) -> Frame | null', 'Decodes a single Connect frame from the start of `buffer`, enforcing `maxFrameBytes` before allocating payload buffers.'],
-        ['parseConnectFrames', 'parseConnectFrames(buffer, opts?) -> { frames, rest }', 'Parses all complete frames from a chunked `Buffer` and returns detached trailing `rest` bytes.'],
-        ['createConnectFrameAccumulator', 'createConnectFrameAccumulator(opts?) -> { push, reset }', 'Stateful stream accumulator handling split 5-byte headers and multi-chunk Connect payloads.'],
+        ['decodeConnectFrame', 'decodeConnectFrame(buffer, opts?) -> { flags, data, raw, rest } | null', 'Decodes a single Connect frame from the start of `buffer`, enforcing `maxFrameBytes` before allocating payload buffers. Returns `null` when the frame is incomplete.'],
+        ['parseConnectFrames', 'parseConnectFrames(buffer, { maxFrameBytes?, rawOnly? }?) -> { frames: { flags, data, raw }[], rest, remaining }', 'Parses every complete frame. `data` is JSON-parsed, else a UTF-8 string, else a `Buffer`; compressed frames (`flags & 0x01`) keep `data` as raw bytes. `rest` / `remaining` is a subarray view of the input (copy it before reusing the input buffer). Throws `RangeError` if a declared length exceeds `maxFrameBytes`.'],
+        ['createConnectFrameAccumulator', 'createConnectFrameAccumulator({ maxFrameBytes?, rawOnly? }?) -> { push(chunk): Frame[], reset(), readonly remaining: Buffer }', 'Stateful stream accumulator handling split 5-byte headers and multi-chunk payloads. `push` returns the frames completed by `chunk` (`[]` if none) and throws `RangeError` on an oversized length header.'],
         ['encodeWsFrame', 'encodeWsFrame(payload, opcode = 0x01) -> Buffer', 'Frames server-to-client RFC 6455 WebSocket packets across 7-bit, 16-bit, and 64-bit payload lengths.'],
-        ['decodeWsFrames', 'decodeWsFrames(buffer, opts?) -> { frames, rest }', 'Unmasks client-to-server WebSocket frames, enforcing `maxFrameBytes` and returning incomplete trailing `rest` bytes.'],
-        ['attachWebSocketRoute', 'attachWebSocketRoute(httpServer, path, opts) -> { close() }', 'Validates loopback `Origin` + `ANTIGRAVITY_SIDECAR_UI_TOKEN`, completes `Sec-WebSocket-Accept` handshake, reassembles `0x00` continuation fragments, and exposes `{ sendText, sendBinary, sendJson, close, onMessage, onClose }` per client.'],
-        ['DEFAULT_MAX_FRAME_BYTES', '16777216 (16 MiB)', 'Default maximum frame payload size (`Infinity` supported when explicitly configured).'],
+        ['decodeWsFrames', 'decodeWsFrames(buffer, opts?) -> { frames, rest }', 'Unmasks client-to-server WebSocket frames and returns incomplete trailing `rest` bytes. A finite `maxFrameBytes` throws `RangeError` on a larger frame; `Infinity` disables the limit, including for frames over 64 KiB.'],
+        ['attachWebSocketRoute', 'attachWebSocketRoute(httpServer, path, { verifyToken? = true, maxFrameBytes?, onConnection?(client, req) }?) -> { close() }', 'Handles HTTP upgrades on `path`. Rejects a non-loopback `Origin` (403); when `ANTIGRAVITY_SIDECAR_UI_TOKEN` is set, requires `?token=` or `X-Sidecar-Token` to match (401). Browser clients must use `?token=` because WebSocket cannot send custom headers. Reassembles `0x00` continuation fragments. `client = { sendText, sendBinary, sendJson, close, onMessage(cb(data: string | Buffer, frame)), onClose(cb) }`. Pings are answered. A decode error (such as a frame over a finite `maxFrameBytes`) closes that connection. `close()` detaches the route only; it does not close open clients.'],
+        ['DEFAULT_MAX_FRAME_BYTES', '16777216 (16 MiB)', 'Default `maxFrameBytes` for every decoder. Pass a finite number to reject oversized frames with `RangeError`, or `Infinity` to remove the limit (works for Connect and WebSocket frames, including WebSocket frames over 64 KiB).'],
         ['WS_GUID', '"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"', 'RFC 6455 SHA-1 handshake GUID constant.'],
       ],
     },

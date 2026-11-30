@@ -21,15 +21,15 @@ const SUBPATH_MODULES = [
   ['./server', serverMod, 'SidecarApp / StandaloneSidecarApp & asset/UI route factories'],
   ['./state-sync', stateSyncMod, 'Global & per-conversation SSE StateSync + stdio MCP bridge'],
   ['./rpc', rpcMod, 'Connect RPC client, TTL deduplication cache & runtime.json credentials'],
-  ['./theme', themeMod, '18 IDE theme presets, contrast resolver & @layer agy-host CSS proxy'],
+  ['./theme', themeMod, '19 IDE theme presets (7 light, 12 dark), contrast resolver & @layer agy-host CSS proxy'],
   ['./shell', shellMod, 'AGY_SHELL_CSS & AGY_CLIENT_JS (window.AgyShell browser runtime)'],
   ['./ui', uiMod, 'Modular AgyUI CSS/JS assemblers & linkedom DOM test attacher'],
   ['./config', configMod, 'OS paths, UTF-8 BOM-safe JSON & atomic config.json / mcp_config.json helpers'],
-  ['./setup', setupMod, 'Cross-platform --link / --copy installer & _npx permanent bundler'],
+  ['./setup', setupMod, 'Cross-platform --link / --copy installer & permanent copy for npx runs'],
   ['./workspace', workspaceMod, 'file:// URI normalizer, glob matcher & active trajectory workspace resolver'],
   ['./lifecycle', lifecycleMod, 'Language Server TCP liveness monitor & Windows orphan exit guard'],
   ['./scaffolder', scaffolderMod, '4-archetype project scaffolder, plugin tar builder & Hangar registry helpers'],
-  ['./launcher', launcherMod, 'Resilient sidecar child-process launcher & diagnostic HTML fallback'],
+  ['./launcher', launcherMod, 'Starts the sidecar as a child process and serves a diagnostic HTML page if it fails to start'],
   ['./validator', validatorMod, 'Manifest & skill/rule/hook validator (also exported at ./manifest-validator)'],
   ['./hooks', hooksMod, 'Hook stdin envelope reader, result formatter & atomic session state store'],
   ['./skill-router', skillRouterMod, 'YAML skill manifest compiler & prompt/file/bash signal scorer'],
@@ -58,7 +58,7 @@ export default {
   section: 'Backend & Plugin SDK',
   title: 'SDK Subpath & Barrel Index',
   description:
-    'Import map for all 19 `package.json` subpath entrypoints (`antigravity-sidecar-kit/<subpath>`) and the root `.` barrel export.',
+    'Maps each of the 19 `package.json` subpath entrypoints (`antigravity-sidecar-kit/<subpath>`) and the root `.` barrel to the symbols it exports.',
   subpaths: ['.', './cli'],
   coveredExports: {
     '.': rootKeys,
@@ -70,16 +70,16 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: 'Every public function and constant in `antigravity-sidecar-kit` is re-exported from the root barrel (`import { ... } from "antigravity-sidecar-kit"`), while focused subpath imports (`antigravity-sidecar-kit/rpc`, `antigravity-sidecar-kit/server`, etc.) load only the modules needed by a specific entrypoint (such as a fast-booting `mcp.mjs` stdio bridge or hook script). Note that `antigravity-sidecar-kit/cli` is an executable CLI entrypoint rather than a library module.',
+          text: 'Every public function and constant in `antigravity-sidecar-kit` is re-exported from the root barrel (`import { ... } from "antigravity-sidecar-kit"`), while subpath imports (`antigravity-sidecar-kit/rpc`, `antigravity-sidecar-kit/server`, etc.) load only that module and its imports, which keeps startup short for `mcp.mjs` stdio servers and hook scripts. `antigravity-sidecar-kit/cli` is the CLI executable, not a library module.',
         },
         {
           type: 'code',
           lang: 'js',
           label: 'Subpath vs Barrel Import',
-          code: `// Focused subpath import (recommended for fast cold-start CLI/MCP/hook scripts)
+          code: `// Subpath import: loads only state-sync and config
 import { startStdioMcpBridge } from 'antigravity-sidecar-kit/state-sync';
 
-// Root barrel import (convenient in tests or monolithic scripts)
+// Root barrel import: loads every module (convenient in tests and one-off scripts)
 import { createSidecarApp, setupSidecarServer, callLsRpc } from 'antigravity-sidecar-kit';`,
         },
       ],

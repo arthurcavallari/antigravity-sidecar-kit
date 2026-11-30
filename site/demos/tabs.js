@@ -6,8 +6,8 @@
     let seq = 4;
     let items = [
       { id: 'overview', label: 'Overview', icon: 'overview', active: true, isPinned: true },
-      { id: 'network', label: 'Network Traffic', icon: 'globe', badge: '12', closable: true, active: false },
-      { id: 'terminal', label: 'Sidecar Shell', icon: 'terminal', status: 'running', closable: true, active: false },
+      { id: 'network', label: 'Network Traffic', icon: 'globe', badgeText: '12', closable: true, active: false },
+      { id: 'terminal', label: 'Sidecar Shell', icon: 'terminal', statusDot: 'running', closable: true, active: false },
       { id: 'docs', label: 'External Spec', icon: 'folder', externalBadge: true, closable: true, active: false },
     ];
     const strip = AgyUI.el('agy-tab-strip');
@@ -58,10 +58,10 @@
     if (!AgyUI) return;
     let active = 'headers';
     const tabs = [
-      { id: 'headers', label: 'Headers', badge: '8' },
+      { id: 'headers', label: 'Headers', badgeText: '8' },
       { id: 'payload', label: 'Payload' },
       { id: 'timing', label: 'Timing' },
-      { id: 'cookies', label: 'Cookies', badge: '2' },
+      { id: 'cookies', label: 'Cookies', badgeText: '2' },
     ];
     const strip = AgyUI.el('div', { className: 'agy-tab-strip agy-tab-strip-sub' });
     const content = AgyUI.el('div', { className: 'docs-demo-desc', style: { padding: '10px 8px 2px' } });
@@ -90,7 +90,7 @@
     const doc = win.document;
     let openTabs = [
       { id: 't1', label: 'Double-click to rename', icon: 'terminal', active: true, renamable: true, closable: true },
-      { id: 't2', label: 'Telemetry Stream', icon: 'bolt', active: false, renamable: true, closable: true, status: 'running' },
+      { id: 't2', label: 'Telemetry Stream', icon: 'bolt', active: false, renamable: true, closable: true, statusDot: 'running', status: 'running' },
       { id: 't3', label: 'Workspace Rules', icon: 'shield', active: false, renamable: true, closable: true },
       { id: 't4', label: 'Connect RPC Trace', icon: 'link', active: false, renamable: true, closable: true },
       { id: 't5', label: 'Model Catalog', icon: 'settings', active: false, renamable: true, closable: true },

@@ -43,6 +43,15 @@ function buildMaskedClientFrame(payload, opcode = 0x01, maskKey = [0x37, 0xfa, 0
 }
 
 describe('antigravity-sidecar-kit/binary-stream', () => {
+  it('decodeWsFrames accepts 64-bit-length frames when maxFrameBytes is Infinity and still enforces finite limits', () => {
+    const big = Buffer.alloc(70_000, 0x5a);
+    const frame = buildMaskedClientFrame(big, 0x02);
+    const decoded = decodeWsFrames(frame, { maxFrameBytes: Infinity });
+    assert.equal(decoded.frames.length, 1);
+    assert.deepEqual(decoded.frames[0].payload, big);
+    assert.throws(() => decodeWsFrames(frame, { maxFrameBytes: 65_536 }), RangeError);
+  });
+
   it('re-exports encodeConnectFrame and parseConnectFrames from lib/rpc.mjs', () => {
     assert.equal(rpcEncodeConnectFrame, encodeConnectFrame);
     assert.equal(rpcParseConnectFrames, parseConnectFrames);

@@ -4,7 +4,7 @@ export default {
   section: 'Getting Started',
   title: 'CLI Reference',
   description:
-    'Complete command-line reference for `npx antigravity-sidecar-kit`, `create-agy`, `create-antigravity-sidecar`, `agy-sidecar-kit`, and `agy-kit`.',
+    'Look up the commands and flags of the `antigravity-sidecar-kit` CLI, also installed as `agy-kit`, `agy-sidecar-kit`, `create-agy` and `create-antigravity-sidecar`.',
   subpaths: ['./cli'],
   sections: [
     {
@@ -15,17 +15,28 @@ export default {
           type: 'callout',
           variant: 'info',
           title: 'Standalone npx vs Local package.json Scripts',
-          text: 'Outside an installed project, invoke `npx antigravity-sidecar-kit <subcommand>` or `npx create-agy`. Inside a project where `antigravity-sidecar-kit` is installed, `agy-kit` and `agy-sidecar-kit` are available in `node_modules/.bin` and `npm run` scripts.',
+          text: 'Outside an installed project, invoke `npx antigravity-sidecar-kit <subcommand>` or `npx create-agy`. Inside a project where `antigravity-sidecar-kit` is installed, `agy-kit` and `agy-sidecar-kit` are available in `node_modules/.bin` and `npm run` scripts. `init` is the default subcommand: `npx antigravity-sidecar-kit my-panel` is the same as `npx antigravity-sidecar-kit init my-panel`. With `npm create agy`, put `--` before flags.',
+        },
+        {
+          type: 'callout',
+          variant: 'info',
+          title: 'No programmatic API on the cli subpath',
+          text: '`antigravity-sidecar-kit/cli` runs the CLI when imported (the `create-*` wrappers use it). For programmatic use, import `scaffoldProject`, `buildPluginProject`, `runPackSmoke` and `buildRegistryEntry` from `antigravity-sidecar-kit/scaffolder`.',
         },
         {
           type: 'code',
           lang: 'bash',
           label: 'All 5 CLI Subcommands',
-          code: `npx antigravity-sidecar-kit init <name> [--archetype <sidecar-ui|sidecar-mcp|plugin|plugin-sidecar>]
+          code: `npx antigravity-sidecar-kit [init] [<name>] [-a, --archetype <sidecar-ui|sidecar-mcp|plugin|plugin-sidecar>] [-d, --dir <path>] [--pkg-name <name>] [--title <title>] [--description <text>] [--entrypoint <aux_pane|sidebar|full_pane>] [--hide-title-bar] [--components <skills,mcp,rules,hooks,agents>] [--author <name>] [--github <owner>] [--no-ci] [-y, --yes] [-f, --force]
 npx antigravity-sidecar-kit lint [--fix] [--json] [--strict] [--dir <dir>] [dir]
-npx antigravity-sidecar-kit build-plugin [--dir <dir>] [--out <out-dir>] [--no-tar] [--no-agy-validate] [--json]
+npx antigravity-sidecar-kit build-plugin [--dir <dir>] [--out <out-dir>] [--no-tar] [--no-agy-validate] [--json] [dir]
 npx antigravity-sidecar-kit pack-smoke [--dir <dir>] [--json] [dir]
-npx antigravity-sidecar-kit registry-entry [--dir <dir>] [--sha256 <hex>] [--write <registry.json>] [--pr] [--json]`,
+npx antigravity-sidecar-kit registry-entry [--dir <dir>] [--sha256 <64-hex>] [--write <registry.json>] [--pr] [--hangar-repo <owner/repo>] [--no-agy-validate] [--json] [dir]
+npx antigravity-sidecar-kit --help | --version`,
+        },
+        {
+          type: 'p',
+          text: 'Other accepted spellings: `--name <name>` (same as the positional name), `--out-dir` (alias of `--out`), `--ci` (undoes `--no-ci`), `-h` / `--help`, and `-v` / `--version` (only as the sole argument). A bare `--` ends option parsing for `init`.',
         },
       ],
     },
@@ -40,31 +51,31 @@ npx antigravity-sidecar-kit registry-entry [--dir <dir>] [--sha256 <hex>] [--wri
           'init',
           '--archetype, --components, --entrypoint, --hide-title-bar, -d/--dir, --pkg-name, --title, --description, --author, --github, --no-ci, -y/--yes, -f/--force',
           '0 / 1 / 130',
-          'Scaffolds a sidecar or plugin project interactively (TTY arrow-key selector) or headlessly (`-y`).',
+          'Scaffolds a project into `./<folder>` (or `--dir`). Prompts for any value not passed as a flag when stdin and stdout are TTYs. Otherwise (or with `-y`) it requires `<name>` and defaults to `sidecar-ui`, `aux_pane`, components `skills,mcp`, and author from `git config user.name`. Refuses a directory that already contains `package.json` unless `-f`. Runs `lint --strict` on the output and fails if it does not pass. Exit 130 when a prompt is cancelled (Ctrl+C, Esc, EOF).',
         ],
         [
           'lint',
           '--fix, --json, --strict, --dir <dir>',
-          '0 (valid) / 1 (errors)',
-          'Validates `sidecar.json`, `hub-manifest.json`, `plugin.json`, `mcp_config.json`, `hooks.json`, skills, rules, and sandbox overlap rules.',
+          '0 (valid) / 1 (errors; with `--strict`, errors or warnings; bad arguments)',
+          'Validates `sidecar.json`, `hub-manifest.json`, `plugin.json`, `mcp_config.json`, `hooks.json`, `skills/*/SKILL.md` frontmatter, `rules/`, and sandbox paths that overlap `~/.gemini`. In a repo root with neither manifest, lints `package.json#agyPlugin.pluginDir` (default `plugin/`). `--fix` rewrites fixable manifest, MCP, hooks and rules issues in place and reports `fixedCount`.',
         ],
         [
           'build-plugin',
           '--dir, --out, --no-tar, --no-agy-validate, --json',
           '0 / 1',
-          'Assembles `dist/plugin/<name>`, bundles `antigravity-sidecar-kit` when sidecars exist, runs strict lint + `agy plugin validate --strict` (`>= 1.5.13`), and emits `.tgz` + `.sha256`.',
+          'Copies `agyPlugin.pluginDir` (default `plugin/`) plus `agyPlugin.copy` entries to `<agyPlugin.outDir or dist/plugin>/<plugin-name>/`. Sets the built `plugin.json#version` from `package.json#version`. Copies `antigravity-sidecar-kit` into `node_modules/` when `agyPlugin.bundleKit` is `true` (or unset and `plugin/sidecars/` exists). Runs `lint --strict`, then `agy plugin validate --strict` if `agy` ≥ 1.5.13 is found (skipped otherwise; `--no-agy-validate` always skips). Writes `<name>-plugin-<version>.tgz` and `.tgz.sha256` unless `--no-tar`.',
         ],
         [
           'pack-smoke',
           '--dir, --json',
           '0 / 1',
-          'Runs an isolated offline tarball smoke test (`npm pack` + temp `HOME` `setup.mjs` for sidecars; `.tgz` extraction + SHA-256 + strict lint for plugins) without touching `~/.gemini/config`.',
+          'In a temp directory with a fake `HOME`: if `package.json` is not `private`, runs `npm pack`, installs the tarball, checks for `bin` shims and the absence of `test/`, `.github/`, `docs/` and `dist/`, then runs `setup.mjs --skip-tests` and `--uninstall` (if present). If a plugin is present, runs `build-plugin` and verifies the SHA-256 file, the extracted `plugin.json` version, the bundled kit, and strict lint. Does not touch `~/.gemini`. Needs no registry access when the only runtime dependency is `antigravity-sidecar-kit`.',
         ],
         [
           'registry-entry',
           '--dir, --sha256, --write <file>, --pr, --hangar-repo <owner/repo>, --no-agy-validate, --json',
           '0 / 1',
-          'Infers Hangar `capabilityTier` (`TIER_1_TELEMETRY`..`TIER_3_AGENT_CONTROL`), validates/upserts a `registry.json` entry, and optionally opens an automated GitHub PR via `gh`.',
+          'Builds a Hangar `registry.json` entry and infers its `capabilityTier` (`TIER_1_TELEMETRY` to `TIER_3_AGENT_CONTROL`). Requires `package.json#repository` (set by `init --github <owner>`). Prints the entry to stdout. With `--write <file>`, upserts it into that file (creating the file if missing). For plugins, reads the SHA-256 from `dist/plugin/<name>-plugin-<version>.tgz.sha256`, or runs `build-plugin` if no archive exists; `--sha256` overrides this and is plugin-only. With `--pr`, opens a pull request against Hangar via `gh`: requires an authenticated `gh`, forks `--hangar-repo` (default `arthurcavallari/antigravity-hangar`), and pushes `registry/<id>-<version>`.',
         ],
       ],
     },

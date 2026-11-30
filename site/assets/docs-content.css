@@ -28,6 +28,14 @@
   margin-bottom: 20px;
 }
 
+.docs-badges a.agy-badge {
+  text-decoration: none;
+}
+
+.docs-badges a.agy-badge:hover {
+  text-decoration: underline;
+}
+
 .docs-section,
 .docs-demo-card {
   margin-top: 28px;

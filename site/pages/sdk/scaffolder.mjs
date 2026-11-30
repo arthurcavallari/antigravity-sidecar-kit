@@ -4,7 +4,7 @@ export default {
   section: 'Backend & Plugin SDK',
   title: 'Archetype Scaffolder & Packaging (`./scaffolder`)',
   description:
-    'Programmatic 4-archetype generator (`scaffoldProject`), `.tgz` plugin bundler (`buildPluginProject`), offline tarball verifier (`runPackSmoke`), and Hangar `registry.json` helpers.',
+    'Generates sidecar and plugin projects (`scaffoldProject`), builds plugin `.tgz` bundles (`buildPluginProject`), smoke-tests packaging (`runPackSmoke`), and creates Hangar `registry.json` entries and PRs.',
   subpaths: ['./scaffolder'],
   coveredExports: {
     './scaffolder': [
@@ -34,21 +34,25 @@ export default {
       heading: 'Scaffolding, Building Plugin Tarballs & Hangar Registry Entries',
       blocks: [
         {
+          type: 'p',
+          text: 'Archetypes: `sidecar-ui` (standalone sidecar with an Auxiliary Pane web UI), `sidecar-mcp` (standalone sidecar exposing MCP tools over stdio), `plugin` (native plugin: skills, MCP, rules, hooks, agents), `plugin-sidecar` (native plugin that ships a sidecar under `plugin/sidecars/`). Hangar is the Antigravity package registry. Its `registry.json` lists packages, each with a `capabilityTier`: `TIER_1_TELEMETRY` (read-only), `TIER_2_LOCAL_TOOLING` (local hooks, MCP servers or processes), `TIER_3_AGENT_CONTROL` (can steer the agent).',
+        },
+        {
           type: 'code',
           lang: 'js',
           label: 'release-pipeline.mjs',
           code: `import { scaffoldProject, buildPluginProject, runPackSmoke, buildRegistryEntry } from 'antigravity-sidecar-kit/scaffolder';
 
-scaffoldProject({
+const { outDir } = scaffoldProject({
   name: 'code-guard',
   archetype: 'plugin',
   components: ['skills', 'mcp', 'hooks'],
   github: 'octocat',
 });
 
-const built = buildPluginProject({ repoRoot: './agy-code-guard' });
-await runPackSmoke({ repoRoot: './agy-code-guard' });
-const { entry } = buildRegistryEntry({ repoRoot: './agy-code-guard', sha256: built.sha256 });`,
+const built = buildPluginProject({ repoRoot: outDir });
+await runPackSmoke({ repoRoot: outDir });
+const entry = buildRegistryEntry({ repoRoot: outDir, sha256: built.sha256 });`,
         },
       ],
     },
@@ -61,22 +65,22 @@ const { entry } = buildRegistryEntry({ repoRoot: './agy-code-guard', sha256: bui
       rows: [
         ['ARCHETYPES', 'readonly string[]', 'Frozen tuple `["sidecar-ui", "sidecar-mcp", "plugin", "plugin-sidecar"]`.'],
         ['PLUGIN_COMPONENTS', 'readonly string[]', 'Frozen tuple `["skills", "mcp", "rules", "hooks", "agents"]`.'],
-        ['scaffoldProject', 'scaffoldProject(opts) -> ScaffoldResult', 'Generates any of the 4 archetypes (`sidecar-ui`, `sidecar-mcp`, `plugin`, `plugin-sidecar`) with tests and CI workflows (`github`, `targetDir`, `components`, `entrypoint`).'],
-        ['scaffoldSidecarProject', 'scaffoldSidecarProject(opts) -> ScaffoldResult', 'Backwards-compatible wrapper around `scaffoldProject` defaulting to `archetype: "sidecar-ui"`.'],
-        ['resolveProjectNames', 'resolveProjectNames(rawName, opts?) -> { id, pkgName, displayTitle, defaultDirName }', 'Derives canonical sidecar/plugin IDs, `antigravity-*` / `agy-*` package names, and display titles.'],
-        ['sanitizeSidecarName', 'sanitizeSidecarName(raw) -> string', 'Strips prefixes and normalizes user input to a valid lowercase kebab-case identifier.'],
-        ['normalizeEntrypoint', 'normalizeEntrypoint(raw) -> string', 'Maps `"aux_pane"` / `"sidebar"` / `"full_pane"` shorthand flags to `SIDECAR_UI_ENTRYPOINT_*` enum strings.'],
-        ['generateHubManifest', 'generateHubManifest(opts) -> string', 'Builds a formatted, schema-valid Hangar `hub-manifest.json` JSON string.'],
-        ['buildServerMjs', 'buildServerMjs(id, opts?) -> string', 'Generates modular `server.mjs` source for scaffolded sidecar archetypes.'],
-        ['buildIndexHtml', 'buildIndexHtml(opts) -> string', 'Generates `ui/index.html` wired with `/preload.js`, `/shell.css`, `/ui.css`, `/shell.js`, and `/ui.js`.'],
-        ['buildStylesCss', 'buildStylesCss(opts?) -> string', 'Generates starter `ui/styles.css` using `--agy-canvas` and `--agy-ink` tokens (`1` declaration per line).'],
-        ['buildPluginProject', 'buildPluginProject({ repoRoot?, outDir?, noTar?, noAgyValidate? }?) -> BuildPluginResult', 'Stages `dist/plugin/<name>`, bundles `antigravity-sidecar-kit` for companion sidecars, runs strict validation, and writes `.tgz` + `.sha256`.'],
-        ['runPackSmoke', 'runPackSmoke({ repoRoot? }?) -> Promise<SmokeResult>', 'Executes isolated offline `npm pack` / `setup.mjs` or plugin `.tgz` smoke checks in a temp `HOME` directory.'],
-        ['inferPluginTier', 'inferPluginTier(repoRoot) -> { tier, reasons, ... }', 'Scans manifests and source files to classify `TIER_1_TELEMETRY`, `TIER_2_LOCAL_TOOLING`, or `TIER_3_AGENT_CONTROL`.'],
-        ['buildRegistryEntry', 'buildRegistryEntry({ repoRoot?, sha256?, ... }?) -> { entry, tierInfo }', 'Constructs a validated Hangar `registry.json` package descriptor with SHA-256 integrity metadata.'],
+        ['scaffoldProject', 'scaffoldProject({ name, archetype? = "sidecar-ui", targetDir?, pkgName?, title?, description?, entrypoint? = "aux_pane", hideTitleBar?, components? = ["skills", "mcp"], author?, github?, ci? = true, force? }) -> { id, archetype, pkgName, pluginName, displayName, outDir }', 'Synchronously writes the archetype\'s files to `targetDir` (default `./<folderName>`), then strict-lints the result. Throws if `package.json` already exists (unless `force`) or lint fails.'],
+        ['scaffoldSidecarProject', 'scaffoldSidecarProject(opts) -> ScaffoldResult', 'Calls `scaffoldProject` with `archetype` defaulting to `"sidecar-ui"`.'],
+        ['resolveProjectNames', 'resolveProjectNames({ name, archetype? = "sidecar-ui", pkgName? }) -> { id, pkgName, folderName, pluginName, displayName, bins }', 'Derives the slug ID, npm package name (`antigravity-<id>` for sidecars, `agy-<id>` for plugins, unless the input is already prefixed or scoped), output folder, plugin name, Title Case display name and bin map. Throws on invalid or reserved names.'],
+        ['sanitizeSidecarName', 'sanitizeSidecarName(raw) -> string', 'Lowercases, strips one `antigravity-sidecar-` / `antigravity-` / `agy-` prefix, replaces runs of characters outside `[a-z0-9_-]` with `-`, and trims leading/trailing `-`. May return `""` or a value starting with `_`; validate before use.'],
+        ['normalizeEntrypoint', 'normalizeEntrypoint(raw? = "aux_pane") -> "SIDECAR_UI_ENTRYPOINT_AUX_PANE" | "..._SIDEBAR" | "..._FULL_PANE"', 'Accepts `aux_pane`/`aux-pane`, `sidebar`, `full_pane`/`full-pane` or the enum name. Throws `Error` on any other value.'],
+        ['generateHubManifest', 'generateHubManifest({ id?, title?, description?, tagline?, version?, authorName?, authorGithub?, license?, pricing?, categories?, capabilityTier?, workspaceTriggers?, minAntigravityVersion? }?) -> string', 'Returns `hub-manifest.json` text with placeholder defaults (author "Sidecar Author", tier `TIER_1_TELEMETRY`) that pass `validateHubManifest`.'],
+        ['buildServerMjs', 'buildServerMjs(id, { archetype? = "sidecar-ui" }?) -> string', 'Returns `server.mjs` source for the chosen sidecar archetype.'],
+        ['buildIndexHtml', 'buildIndexHtml(displayName: string) -> string', 'Returns `ui/index.html` source that loads `/preload.js`, `/compiled_tailwind.css`, `/shell.css`, `/ui.css`, `/styles.css`, `/shell.js`, `/ui.js` and `/app.js`, with `displayName` HTML-escaped into `<title>` and `<h1>`.'],
+        ['buildStylesCss', 'buildStylesCss() -> string', 'Returns starter `ui/styles.css` that sets body background, color, font and size from `--agy-canvas`, `--agy-ink`, `--agy-font-sans` and `--text-base`.'],
+        ['buildPluginProject', 'buildPluginProject({ repoRoot?, outRoot?, tar? = true, agyValidate? = true, kitRoot?, env? }?) -> { dir, pluginName, version, bundledKit, tarball, sha256, agyValidated }', 'Copies `<agyPlugin.pluginDir>` (default `plugin/`) to `<outRoot or agyPlugin.outDir>/<name>`, stamps the `package.json` version into `plugin.json`, bundles `antigravity-sidecar-kit` when `agyPlugin.bundleKit` is true or `plugin/sidecars/` exists, runs strict lint (plus `agy plugin validate --strict` when agy 1.5.13 or later is installed), then writes `<name>-plugin-<version>.tgz` and `.tgz.sha256`. `tarball` and `sha256` are `null` when `tar` is false. Throws on any failure.'],
+        ['runPackSmoke', 'runPackSmoke({ repoRoot?, kitRoot?, env? }?) -> Promise<{ npmTarball: string | null, pluginTarball: string | null }>', 'In a temporary directory with a fake `HOME`: unless `package.json` is private, runs `npm pack`, installs the tarball, checks bin shims and forbidden folders, and runs `setup.mjs --skip-tests` / `--uninstall`. If the repo has a plugin, builds the `.tgz` and checks its checksum, version and strict lint. Rejects on the first failure. The returned paths point into the temporary directory, which is deleted before the promise resolves, so use them only as labels. `npm install` runs without `--offline`.'],
+        ['inferPluginTier', 'inferPluginTier(pluginDir) -> { tier, reasons: string[] }', 'Scans a plugin directory (the folder containing `plugin.json`, e.g. `<repo>/plugin`) for hooks, MCP servers, sidecars and code markers and returns the lowest Hangar capability tier that covers them, with one reason string per finding. Passing the repository root misses `plugin/` and returns `TIER_1_TELEMETRY`.'],
+        ['buildRegistryEntry', 'buildRegistryEntry(repoRoot | { repoRoot?, gitRepo?, sha256?, kitRoot?, agyValidate?, env? }, opts?) -> RegistryEntry', 'Builds a Hangar `registry.json` package entry from `package.json`, `hub-manifest.json` / `plugin.json` and the inferred capability tier. Rebuilds the plugin tarball when `sha256` is omitted. Throws if the generated entry fails `validateRegistryEntry`.'],
         ['validateRegistryEntry', 'validateRegistryEntry(entry) -> string[]', 'Validates a Hangar registry entry and returns an array of validation error strings (`[]` when valid).'],
-        ['upsertRegistryFile', 'upsertRegistryFile(registryPath, entry) -> object', 'Inserts or updates `entry` in a Hangar `registry.json` file while preserving deterministic sort order.'],
-        ['openRegistryPr', 'openRegistryPr(opts) -> object', 'Forks/branches a Hangar registry repository and opens an automated pull request via `gh`.'],
+        ['upsertRegistryFile', 'upsertRegistryFile(registryPath, entry) -> { action: "inserted" | "updated", entry }', 'Validates `entry`, then appends it to `registry.json` `packages[]` or merges it into the existing entry with the same id (existing author fields such as `verified` are kept). The file must already exist with a `hangar` object whose id is `"hangar"`. Throws instead of overwriting a malformed file.'],
+        ['openRegistryPr', 'openRegistryPr({ repoRoot?, hangarRepo? = "arthurcavallari/antigravity-hangar", sha256?, gitRepo?, kitRoot?, agyValidate?, env?, execFn? }?) -> { branch, prUrl }', 'Builds the entry, checks `gh auth status`, forks (or clones) `hangarRepo` into a temporary directory, upserts `registry.json` on branch `registry/<id>-<version>`, pushes, and opens a pull request with `gh`. Throws on any failed step.'],
       ],
     },
   ],

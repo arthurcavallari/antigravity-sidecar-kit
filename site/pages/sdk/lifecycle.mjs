@@ -4,7 +4,7 @@ export default {
   section: 'Backend & Plugin SDK',
   title: 'Orphan Daemon Exit Guard (`./lifecycle`)',
   description:
-    'Polls `ANTIGRAVITY_LS_ADDRESS` over TCP and exits cleanly (`exitWithLanguageServer`) when Antigravity terminates without stopping Windows child sidecars.',
+    'Exits the sidecar process when the Language Server at `ANTIGRAVITY_LS_ADDRESS` stops accepting TCP connections (`exitWithLanguageServer`). On Windows, quitting Antigravity does not stop its sidecars.',
   subpaths: ['./lifecycle'],
   coveredExports: {
     './lifecycle': [
@@ -24,13 +24,13 @@ export default {
           type: 'code',
           lang: 'js',
           label: 'server.mjs',
-          code: `import { exitWithLanguageServer } from 'antigravity-sidecar-kit/lifecycle';
+          code: `import { createSidecarApp, setupSidecarServer } from 'antigravity-sidecar-kit/server';
+import { exitWithLanguageServer } from 'antigravity-sidecar-kit/lifecycle';
 
+const app = createSidecarApp();
+const { sync } = setupSidecarServer(app, { stateSyncOptions: { sidecarId: 'my-sidecar' } });
 await app.run();
-exitWithLanguageServer({
-  app,
-  onExit: () => cleanupServerInfo(),
-});`,
+exitWithLanguageServer({ app, onExit: () => sync?.stop() }); // stop() also deletes server_info.json`,
         },
       ],
     },
@@ -41,11 +41,11 @@ exitWithLanguageServer({
       heading: 'Exports (`antigravity-sidecar-kit/lifecycle`)',
       columns: ['Symbol', 'Signature / Value', 'Description'],
       rows: [
-        ['exitWithLanguageServer', 'exitWithLanguageServer({ app?, intervalMs?, maxFailures?, onExit? }) -> { active, stop }', 'Unref timer probing `ANTIGRAVITY_LS_ADDRESS`; after `maxFailures` consecutive TCP failures, runs `onExit`, bounds `app.close()` to 1s, and exits `0` (no-op when standalone).'],
-        ['probeLanguageServer', 'probeLanguageServer(address, timeoutMs?) -> Promise<boolean>', 'Opens a short-lived TCP socket to verify the Language Server port is still accepting connections.'],
+        ['exitWithLanguageServer', 'exitWithLanguageServer({ app?, onExit?, address? = ANTIGRAVITY_LS_ADDRESS, intervalMs? = 5000, maxFailures? = 2 }?) -> { active, stop }', 'Probes `address` over TCP every `intervalMs` on an unref\'d timer. After `maxFailures` failures in a row, it runs `onExit`, waits up to 1 s for `app.close()`, and calls `process.exit(0)`. Returns `{ active: false }` and does nothing when `address` is unset or unparseable (for example a sidecar started by hand).'],
+        ['probeLanguageServer', 'probeLanguageServer({ host, port }, timeoutMs = 2000) -> Promise<boolean>', 'Resolves true if a TCP connection to `host:port` opens within `timeoutMs`, otherwise false. Pass the result of `parseLsAddress(address)`.'],
         ['parseLsAddress', 'parseLsAddress(rawAddress) -> { host, port } | null', 'Parses `host:port`, `[::1]:port`, or `http://host:port` Language Server endpoints.'],
         ['DEFAULT_INTERVAL_MS', '5000', 'Default 5-second TCP liveness probe interval.'],
-        ['DEFAULT_MAX_FAILURES', '2', 'Consecutive probe failures required before triggering graceful sidecar shutdown.'],
+        ['DEFAULT_MAX_FAILURES', '2', 'Number of failed probes in a row before the process exits.'],
       ],
     },
   ],

@@ -38,7 +38,7 @@ export default {
   section: 'UI Foundations',
   title: 'Icons (`AgyUI.ICONS`)',
   description:
-    '31 zero-network Material Symbols SVG paths bundled in `core`, with `iconSvg()`, `iconEl()`, and custom `registerIcons()` extension.',
+    'Render 31 Material Symbols icons embedded as SVG path data (no font or network request) with `iconSvg()` and `iconEl()`, and add your own with `registerIcons()`.',
   uiModules: ['core'],
   subpaths: ['./ui'],
   coveredIcons: BUILT_IN_ICON_NAMES,
@@ -79,10 +79,10 @@ registerIcons({
       heading: 'Icon Registry API (`window.AgyUI`)',
       columns: ['Symbol', 'Signature', 'Return', 'Description'],
       rows: [
-        ['ICONS', 'Record<string, string>', 'Object', 'Mutable map of icon name -> Material Symbols `viewBox="0 -960 960 960"` SVG path data.'],
+        ['ICONS', 'Record<string, string>', 'Object', 'Mutable map of icon name -> Material Symbols `viewBox="0 -960 960 960"` SVG path data. `terminal` is special-cased: `iconSvg` ignores its entry and renders a built-in 24×24 SVG.'],
         ['iconSvg', 'iconSvg(name, size = 16, className = "")', 'string', 'Returns an `<svg aria-hidden="true" class="agy-icon ...">` string (falls back to `code_blocks` when `name` is unknown).'],
         ['iconEl', 'iconEl(name, size = 16, className = "")', 'SVGElement', 'Parses `iconSvg(...)` and returns the live `<svg>` element ready for `appendChild` or `AgyUI.html` interpolation.'],
-        ['registerIcons', 'registerIcons(customMap)', 'void', 'Merges additional `{ [name]: svgPathD }` entries into `AgyUI.ICONS` for tabs, menus, and empty states.'],
+        ['registerIcons', 'registerIcons(customMap)', 'void', '`Object.assign`s `{ [name]: svgPathD }` (paths in the `0 -960 960 960` viewBox) into `AgyUI.ICONS`. Existing names can be overridden, except `terminal`, which `iconSvg` always renders from a built-in 24×24 SVG.'],
       ],
     },
   ],

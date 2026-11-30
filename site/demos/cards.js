@@ -14,7 +14,7 @@
       <div class="agy-card-header">
         <div class="agy-card-title">
           ${iconEl('verified', 16)}
-          <span>antigravity-hangar</span>
+          <span>my-sidecar</span>
           <span class="agy-badge running"><span class="agy-badge-dot"></span>Running</span>
         </div>
         <div class="agy-card-actions">
@@ -33,7 +33,7 @@
         </div>
       </div>
       <div class="agy-card-desc">
-        Marketplace discovery, capability-tier security scanner, and one-click sidecar installer.
+        Lists sidecars from the registry and scans them before install.
       </div>
       <div class="agy-card-meta">
         <span>v1.4.2</span>
@@ -44,6 +44,22 @@
       </div>
     </div>`;
     stageEl.appendChild(view);
+  };
+
+  demos['cards-title-ellipsis'] = function mountCardsEllipsis(stageEl, { AgyUI }) {
+    if (!AgyUI) return;
+    const { html } = AgyUI;
+    stageEl.appendChild(html`<div
+      class="agy-card"
+      style=${{ width: '280px', maxWidth: '100%', marginBottom: '0' }}
+    >
+      <div class="agy-card-header" style=${{ marginBottom: '0' }}>
+        <div class="agy-card-title">
+          <span>my-sidecar-with-a-very-long-package-name</span>
+          <span class="agy-badge running"><span class="agy-badge-dot"></span>Running</span>
+        </div>
+      </div>
+    </div>`);
   };
 
   demos['cards-section-list'] = function mountCardsSection(stageEl, { AgyUI }) {

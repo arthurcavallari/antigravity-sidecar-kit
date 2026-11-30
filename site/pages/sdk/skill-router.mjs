@@ -4,7 +4,7 @@ export default {
   section: 'Backend & Plugin SDK',
   title: 'Skill Manifest Router (`./skill-router`)',
   description:
-    'Zero-dependency `SKILL.md` YAML frontmatter parser (`parseSimpleYaml`), index compiler (`compileSkillManifestIndex`), ReDoS-safe pattern guard (`isSafeRegexPattern`), and multi-signal turn scorer (`routeSkillsForTurn`).',
+    'Parses `SKILL.md` frontmatter (`parseSimpleYaml`), indexes a `skills/` directory (`compileSkillManifestIndex`), and picks which skills to inject for a hook turn (`routeSkillsForTurn`).',
   subpaths: ['./skill-router'],
   coveredExports: {
     './skill-router': [
@@ -29,14 +29,19 @@ export default {
           lang: 'js',
           label: 'hooks/route-skills.mjs',
           code: `import { compileSkillManifestIndex, routeSkillsForTurn } from 'antigravity-sidecar-kit/skill-router';
+import { readHookEnvelope, writeHookResult, createHookSessionStore } from 'antigravity-sidecar-kit/hooks';
 
+const env = await readHookEnvelope();
 const index = compileSkillManifestIndex('./plugin/skills');
 const result = routeSkillsForTurn({
   index,
   prompt: 'Optimize Largest Contentful Paint on the checkout page',
   filePath: 'src/pages/checkout.tsx',
   bashCommand: 'npm run build',
-});`,
+  sessionStore: createHookSessionStore('my-plugin', env.sessionId),
+});
+
+await writeHookResult({ additionalContext: result.additionalContext }, { hookEvent: env.hookEvent });`,
         },
       ],
     },
@@ -47,15 +52,15 @@ const result = routeSkillsForTurn({
       heading: 'Exports (`antigravity-sidecar-kit/skill-router`)',
       columns: ['Symbol', 'Signature', 'Description'],
       rows: [
-        ['parseSimpleYaml', 'parseSimpleYaml(yamlText) -> object', 'Parses `SKILL.md` YAML frontmatter (scalars, folded `>` / `|` blocks, lists, and nested maps) with zero external packages.'],
-        ['compileSkillManifestIndex', 'compileSkillManifestIndex(skillsDirOrList) -> SkillIndex', 'Scans `SKILL.md` files and compiles keyword, ReDoS-checked regex, file-glob, and CLI-command trigger tables.'],
-        ['routeSkillsForTurn', 'routeSkillsForTurn({ index, prompt?, filePath?, fileContent?, bashCommand?, toolInput?, sessionStore?, maxSkills?, maxBytes? }) -> RouteResult', 'Scores turn signals against `index` and returns `{ injectedSkills, matchedSkills, ... }` within budget limits.'],
+        ['parseSimpleYaml', 'parseSimpleYaml(frontmatterText) -> object', 'Parses YAML frontmatter text (without the `---` fences): mappings, `- ` sequences, inline `[a, b]` arrays, `|` and `>` block scalars, `#` comments, quoted strings and numbers. `true` / `false` / `null` are returned as strings, and `__proto__` / `constructor` / `prototype` keys are dropped.'],
+        ['compileSkillManifestIndex', 'compileSkillManifestIndex(skillsDir: string) -> SkillEntry[]', 'Reads `<skillsDir>/<name>/SKILL.md` (one level deep, no symlinks, at most 256 KiB each), parses frontmatter (top-level or under `metadata:`) into `name`, `priority` (default 5), `chainTo`, `pathPatterns`, `bashPatterns`, `importPatterns` and `promptSignals`, and returns entries sorted by priority descending. Returns `[]` if the directory is missing.'],
+        ['routeSkillsForTurn', 'routeSkillsForTurn({ index, prompt?, filePath?, fileContent?, bashCommand?, toolInput?, sessionStore?, maxSkills? = 3, maxBytes? = 18000, includeWrapperBytes?, anchorSkills?, hookEvent? }) -> { injectedSkills, matchedSkills, droppedByCap, droppedByBudget, totalBytes, additionalContext }', 'Scores each entry (`promptSignals`, +5 path glob, +5 import, +5 bash regex), adds `chainTo` companions, orders by anchor, priority and score, skips names already claimed in `sessionStore`, and injects up to `maxSkills` within `maxBytes`. `additionalContext` is the injected `SKILL.md` bodies wrapped in `<skill_content>`, ready for `writeHookResult`.'],
         ['routeSkills', 'routeSkills(opts) -> RouteResult', 'Alias for `routeSkillsForTurn`.'],
-        ['scorePromptSignals', 'scorePromptSignals(promptText, promptSignals?) -> { score, matched }', 'Computes deterministic weighted keyword/intent/regex signal score against `promptText`.'],
-        ['splitBashCommands', 'splitBashCommands(commandLine) -> string[]', 'Splits compound shell pipelines (`&&`, `||`, `;`, `|`) while respecting single/double quotes so per-command triggers match accurately.'],
-        ['globToRegExp', 'globToRegExp(globPattern) -> RegExp', 'Compiles `*`, `**`, and `?` path globs into linear-time regular expressions.'],
-        ['globToRegex', 'globToRegex(globPattern) -> RegExp', 'Alias for `globToRegExp`.'],
-        ['isSafeRegexPattern', 'isSafeRegexPattern(pattern) -> boolean', 'Rejects nested quantifiers, backreferences, and excessive length patterns that could cause catastrophic regex backtracking.'],
+        ['scorePromptSignals', 'scorePromptSignals(promptText, { phrases?, allOf?, anyOf?, noneOf?, minScore? = 6 }?) -> { score, matched }', 'Case-insensitive substring scoring: +6 per matched phrase, +4 per `allOf` group whose terms all appear, +1 per `anyOf` term (max +2). Any `noneOf` hit returns score `-Infinity`. `matched` is `score >= minScore`.'],
+        ['splitBashCommands', 'splitBashCommands(commandLine) -> string[]', 'Splits on `&&`, `||`, `;` and `|` outside quotes, and strips leading `VAR=value` assignments from each command. A single `&` is not a separator.'],
+        ['globToRegExp', 'globToRegExp(glob) -> RegExp', 'Anchored `RegExp` for forward-slash paths: `*` (within a segment), `**` (across segments), `?`, and `{a,b}` alternation. Backslashes are normalized to `/`.'],
+        ['globToRegex', 'globToRegex(glob) -> RegExp', 'Alias for `globToRegExp`.'],
+        ['isSafeRegexPattern', 'isSafeRegexPattern(pattern) -> boolean', 'Returns false for empty patterns, patterns longer than 256 characters, and quantified groups that contain a quantifier or an alternation (e.g. `(a+)+`, `(a|b)*`). Backreferences are not checked. Patterns that fail are skipped by `routeSkillsForTurn`.'],
       ],
     },
   ],

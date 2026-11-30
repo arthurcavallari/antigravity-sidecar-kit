@@ -119,10 +119,15 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
       'preview-buttons',
       'preview-switch',
       'preview-inputs',
-      'preview-cards-badges',
-      'preview-overlays',
+      'preview-cards',
+      'preview-badges',
+      'preview-empty-state',
+      'preview-context-menu',
+      'preview-toast',
+      'preview-modal',
       'preview-banners',
-      'preview-layout-icons',
+      'preview-layout',
+      'preview-icons',
     ];
     for (const gid of expectedGalleryIds) {
       assert.equal(typeof gallery[gid], 'function', `gallery preview ${gid} registered`);

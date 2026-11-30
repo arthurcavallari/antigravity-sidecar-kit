@@ -5,8 +5,8 @@
     if (!AgyUI) return;
     const { html, clear } = AgyUI;
     let items = [
-      { id: 1, text: 'Escape untrusted <script> text automatically', done: true },
-      { id: 2, text: 'Cache compiled AST by TemplateStringsArray', done: true },
+      { id: 1, text: 'Interpolated <script> text stays text', done: true },
+      { id: 2, text: 'Parse the template once per call site', done: true },
     ];
     let nextId = 3;
     let draft = '';

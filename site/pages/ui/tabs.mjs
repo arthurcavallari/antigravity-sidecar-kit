@@ -4,8 +4,8 @@ export default {
   section: 'Components',
   title: 'Tabs & Tab Strip',
   description:
-    'Horizontal pill and underline tab strips (`<agy-tab-strip>`, `<agy-tab>`) with hover close masks, inline rename, overflow popovers, and pointer drag-to-reorder.',
-  uiModules: ['tabs', 'tab-drag'],
+    'Renders horizontal pill and underline tab strips (`<agy-tab-strip>`, which builds `<button class="agy-tab">` pills) and a standalone `<agy-tab>` element, with hover close masks, inline rename, an overflow menu, and pointer drag-to-reorder.',
+  uiModules: ['tabs', 'tab-drag', 'layout', 'controls'],
   subpaths: ['./ui'],
   coveredElements: ['agy-tab-strip', 'agy-tab'],
   coveredBrowserGlobals: {
@@ -29,15 +29,15 @@ export default {
       id: 'tabs-pill-strip',
       heading: 'Pill Tab Strip & Hover Close Mask',
       description:
-        'Default 28px pill tabs (`<agy-tab-strip>`) support icons, count badges, pinned tabs (`isPinned: true`), external badges, and hover label-edge masking that reveals the close button without layout shift.',
+        'Default 28px pill tabs (`<agy-tab-strip>`) support icons, count badges (`badgeText`), status dots (`statusDot`), pinned tabs (`isPinned: true`), external badges, and hover label-edge masking that reveals the close button without layout shift.',
       defaultWidth: 'full',
       snippets: [
         {
           label: 'HTML / Custom Element',
           lang: 'html',
-          code: `<agy-tab-strip id="main-tabs"></agy-tab-strip>
+          code: `<div id="tabs-host"></div>
 <script type="module">
-  const strip = document.getElementById('main-tabs');
+  const strip = document.createElement('agy-tab-strip');
   strip.options = {
     addButton: { title: 'New Tab', onClick: () => openNewTab() },
     onSelect: (id) => setActiveTab(id),
@@ -45,8 +45,11 @@ export default {
   };
   strip.tabs = [
     { id: 'overview', label: 'Overview', icon: 'overview', active: true, isPinned: true },
-    { id: 'network', label: 'Network Traffic', icon: 'globe', badge: '12', closable: true },
+    { id: 'network', label: 'Network Traffic', icon: 'globe', badgeText: '12', closable: true },
+    { id: 'terminal', label: 'Sidecar Shell', icon: 'terminal', statusDot: 'running', closable: true },
   ];
+  // Connect after \`.tabs\` is set: scroll masks bind in connectedCallback.
+  document.getElementById('tabs-host').append(strip);
 </script>`,
         },
         {
@@ -76,10 +79,10 @@ const stripEl = html\`
           code: `<div id="sub-tabs" class="agy-tab-strip agy-tab-strip-sub" role="tablist"></div>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'JavaScript (AgyUI.*)',
           lang: 'js',
           code: `window.AgyUI.reconcileTabStrip(subStripEl, [
-  { id: 'headers', label: 'Headers', badge: '8', active: true },
+  { id: 'headers', label: 'Headers', badgeText: '8', active: true },
   { id: 'payload', label: 'Payload', active: false },
 ], { onSelect: setActiveSubTab });`,
         },
@@ -89,7 +92,7 @@ const stripEl = html\`
       id: 'tabs-rename-overflow',
       heading: 'Inline Rename, Scroll Masks & Hidden-Tab Overflow Menu',
       description:
-        'Double-click any tab to trigger `startInlineRename`. Switch width to `Aux 340px` above to observe automatic `mask-left` / `mask-right` fade masks and the `setupStripScroll` overflow popover (including restoring closed tabs).',
+        'Double-click a tab with `renamable: true` to rename it. At the default Aux 340px width the strip overflows: `mask-left`, `mask-right`, and `mask-both` fade the clipped edge, and the overflow button lists open and hidden tabs.',
       defaultWidth: 'aux',
       snippets: [
         {
@@ -97,12 +100,12 @@ const stripEl = html\`
           lang: 'html',
           code: `<div class="agy-chrome-bar">
   <div id="strip" class="agy-tab-strip"></div>
-  <button id="overflow-btn" type="button" class="agy-icon-btn" aria-label="All Tabs"></button>
+  <button id="overflow-btn" type="button" class="agy-icon-btn" aria-label="All Tabs"><!-- AgyUI.iconSvg('expand_more', 16) --></button>
 </div>
 <div id="overflow-menu" popover="auto"></div>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'JavaScript (AgyUI.*)',
           lang: 'js',
           code: `const { reconcileTabStrip, setupStripScroll } = window.AgyUI;
 
@@ -115,6 +118,7 @@ setupStripScroll(stripEl, {
   overflowBtn,
   popoverEl: overflowMenu,
   getItems: () => openTabs,
+  onSelect: selectTab,
   getClosedItems: () => closedTabs,
   onReopenClosed: (id) => restoreTab(id),
 });`,
@@ -135,10 +139,14 @@ setupStripScroll(stripEl, {
 <div id="drag-strip" class="agy-tab-strip"></div>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'JavaScript (AgyUI.*)',
           lang: 'js',
           code: `window.AgyUI.bindTabDragController(dragStripEl, {
-  onReorder: (orderedIds) => saveTabOrder(orderedIds),
+  onReorder: (orderedIds) => {
+    tabs = orderedIds.map((id) => tabs.find((t) => t.id === id));
+    reconcileTabStrip(dragStripEl, tabs, stripOpts); // the controller does not move DOM nodes
+    saveTabOrder(orderedIds);
+  },
 });`,
         },
       ],
@@ -150,25 +158,60 @@ setupStripScroll(stripEl, {
       heading: 'Custom Elements & `window.AgyUI` Tab Strip API',
       columns: ['Symbol', 'Signature / Element', 'Description'],
       rows: [
-        ['<agy-tab-strip>', '.tabs, .closedTabs, .options', 'Light-DOM tablist element managing in-place pill reconciliation and ResizeObserver/MutationObserver scroll masks.'],
-        ['<agy-tab>', '.item, .options, .startRename()', 'Light-DOM tab pill dispatching `tab-select`, `tab-close`, `tab-unpin`, `tab-rename`, and `tab-contextmenu`.'],
-        ['reconcileTabStrip', 'reconcileTabStrip(stripEl, items, opts)', 'Keyed in-place DOM reconciler preserving focus and active rename inputs across state updates.'],
-        ['createTabPill', 'createTabPill(item, opts)', 'Creates a standalone `<agy-tab>` / `.agy-tab` node from a tab descriptor.'],
-        ['updateTabPill', 'updateTabPill(pillEl, item, opts)', 'Updates icon, label, badge, status dot, pin, and close controls on an existing pill node.'],
-        ['startInlineRename', 'startInlineRename(pillEl, currentTitle, onCommit, opts)', 'Swaps `.agy-tab-label` for `input.agy-rename-input`; commits on `Enter`/blur and cancels on `Escape`.'],
-        ['setupStripScroll', 'setupStripScroll(stripEl, opts)', 'Binds horizontal wheel scrolling, `mask-left`/`mask-right`/`mask-both` classes, and optional Top-Layer overflow popover.'],
+        ['<agy-tab-strip>', '.tabs, .closedTabs, .options', 'Sets `role="tablist"`. Assigning `.tabs` or `.options` re-runs `reconcileTabStrip(this, tabs, options)`. `.closedTabs` feeds the overflow menu\'s "Hidden Tabs" section. Scroll masks, wheel scrolling, and the overflow popover (`options.overflowBtn`, `options.popoverEl`) are wired once, in `connectedCallback`, and only if `.tabs` is non-empty at that moment, so set `.tabs` before inserting the element. Moving the element (remove, then re-insert) rebinds them.'],
+        ['<agy-tab>', '.tab, .options, .startRename(opts?)', 'Standalone tab pill that you place yourself; `<agy-tab-strip>` does not render it. It has no observed attributes and renders nothing until `.tab` is set, then replaces all existing children. `.options` assignments merge into the previous value. Dispatches the events listed below.'],
+        ['reconcileTabStrip', 'reconcileTabStrip(stripEl, items = [], opts = {})', 'Keyed in-place DOM reconciler. Sets `role="tablist"` if absent, reuses existing pill nodes, and removes pills whose ids are gone. Accepts the descriptor keys and options tables below.'],
+        ['createTabPill', 'createTabPill(item, opts)', 'Returns a new `<button type="button" class="agy-tab" role="tab">` with icon, label, badge, pin, and close slots, built from a tab descriptor. Calls `opts.bindDrag(btn, item)` if provided.'],
+        ['updateTabPill', 'updateTabPill(pillEl, item, opts)', 'Updates icon, label, badge (`item.badgeText`), status dot (`item.statusDot`), pin, and close controls on an existing pill node.'],
+        ['startInlineRename', 'startInlineRename(pillEl, opts?) -> HTMLInputElement | null; startInlineRename(pillEl, labelEl, opts?)', 'Replaces the pill\'s `.agy-tab-label` with `input.agy-tab-rename-input.agy-rename-input`. Enter or blur commits: sets the label text, calls `opts.onCommit(value)`, and dispatches `tab-rename`. Escape cancels and calls `opts.onCancel()`. Options: `initialValue`, `labelSelector`, `inputClassName`, `onCommit`, `onCancel`.'],
+        ['setupStripScroll', 'setupStripScroll(stripEl, opts)', 'Binds horizontal wheel scrolling, `mask-left`/`mask-right`/`mask-both` classes, and an optional Top-Layer overflow popover. Pass `onSelect` with `getItems`, otherwise clicking an open tab in the menu does nothing. The trigger button gets classes and ARIA but no icon; add one yourself.'],
         ['matchTabCycleShortcut', 'matchTabCycleShortcut(keyEvent) -> -1 | 0 | 1', 'Detects `Ctrl+Tab`, `Ctrl+Shift+Tab`, and `Cmd/Ctrl+Shift+.` / `,` tab-cycling shortcuts.'],
-        ['cycleTabStrip', 'cycleTabStrip(stripEl, dir = 1) -> boolean', 'Activates and scrolls the next (`1`) or previous (`-1`) enabled `.agy-tab` into view.'],
-        ['bindGlobalTabCycleKeydown', 'bindGlobalTabCycleKeydown(stripOrResolver, opts) -> cleanupFn', 'Captures local keyboard shortcuts and forwarded `agy:shortcut-forwarded` host messages to cycle tabs.'],
-        ['bindTabDragController', 'bindTabDragController(rootEl, opts)', 'Attaches pointer-capture tab dragging, floating `.agy-tab-drag-ghost`, pinned-slot clamping, and `onReorder(ids)`.'],
-        ['measureStrip', 'measureStrip(stripEl, draggedEl, clientX, clientY)', 'Computes unshifted pill rects, centers, rail bounds, and slot step metrics before a drag gesture.'],
+        ['cycleTabStrip', 'cycleTabStrip(stripEl, dir = 1) -> boolean', 'Clicks the next (`1`) or previous (`-1`) enabled direct-child `.agy-tab`, firing its `onSelect`/`tab-select`, and scrolls it into view. Returns `false` when there is no eligible pill. You re-render to move `active`.'],
+        ['bindGlobalTabCycleKeydown', 'bindGlobalTabCycleKeydown(stripOrResolver, { root?, onCycle?, listenForwarded?, isTrustedMessage? }) -> cleanup', 'Capture-phase `keydown` on `root` (default `document.documentElement`) for `matchTabCycleShortcut`, plus window `message` events of type `agy:shortcut-forwarded`, which the kit\'s shell sync client posts to `window.parent` when a shortcut is pressed inside a sidecar iframe. Pass `isTrustedMessage` (for example, check `e.origin` and `e.source`); otherwise any frame can post these messages. `stripOrResolver` may be a function `(sourceWindow | null) => stripEl`. A second call on the same `root` replaces the first.'],
+        ['bindTabDragController', 'bindTabDragController(rootEl, opts) -> undefined', 'Pointer drag for descendant `.agy-tab`/`[data-tab-id]` nodes (4px threshold). Pinned tabs (`data-pinned="true"`) reorder only within the leading pinned group; unpinned tabs cannot enter it. On drop inside the rail, calls `onReorder(ids, dragState, event)` and does not move DOM nodes. Call once per strip; there is no unbind. Other options: `tabSelector`, `canDrag`, `isBusy`, `thresholdPx`, `createGhost`, `onDragStart`, `onDrop`, `getReorderIds`.'],
+        ['measureStrip', 'measureStrip(stripEl, draggedEl, clientX?, clientY?, itemSelector?, pinnedRole?) -> DragState', 'Snapshot of unshifted pill rects and centers, rail bounds (`minLeft`/`maxLeft`), and slot `step`. Called at drag start.'],
         ['setTabShift', 'setTabShift(tabEl, px)', 'Applies `translateX(px)` sibling slot displacement during live drag reorder.'],
         ['getUnshiftedRect', 'getUnshiftedRect(tabEl)', 'Returns `getBoundingClientRect()` compensated for any active `translateX` shift.'],
       ],
     },
+    {
+      id: 'tabs-descriptor',
+      heading: 'Tab Descriptor Keys',
+      columns: ['Key', 'Type', 'Description'],
+      rows: [
+        ['id', 'string', 'Stable key used for reconciliation and passed to every callback.'],
+        ['label / title', 'string', 'Pill text, and the tooltip override.'],
+        ['icon', 'string | null | false', 'Icon name (default `folder`); `null`, `false`, or an empty string hides the icon. `iconSize`, `iconElement`/`iconEl` customize it.'],
+        ['active', 'boolean', 'Marks the selected tab. You re-render to move it.'],
+        ['pinned / isPinned', 'boolean', 'Pinned tabs show the pin icon and cannot be closed.'],
+        ['closable', 'boolean', 'Shows the close button; `Delete` and middle-click also close the tab.'],
+        ['renamable', 'boolean', 'Required for double-click rename. `renameValue` sets the initial input text.'],
+        ['badgeText', 'string', 'Count badge text. The pill ignores `badge`.'],
+        ['statusDot', 'string', 'State class for the status dot, for example `running`. The overflow menu rows read `status` instead.'],
+        ['externalBadge / externalTitle', 'boolean / string', 'External-link badge and its tooltip.'],
+        ['closeTitle / dataset', 'string / object', 'Close button tooltip and extra `data-*` attributes.'],
+      ],
+    },
+    {
+      id: 'tabs-options',
+      heading: 'Strip Options & Events',
+      columns: ['Name', 'Payload', 'Description'],
+      rows: [
+        ['addButton', '{ title, ariaLabel, onClick, role, testId }', 'Adds the trailing "+" button.'],
+        ['emptyHint / idDatasetKey / pinnedSelector', 'string', 'Hint text shown when there are no tabs, the dataset key that stores ids (default `tabId`), and a selector for extra pinned controls.'],
+        ['pillClass / bindDrag / closeTitle / externalTitle', 'pill options', 'Passed through to `createTabPill`.'],
+        ['onSelect / onClose / onUnpin', '(id, item, event)', 'Pill callbacks. `onContextMenu(id, item, event, pillEl)`, `onRename(id, value, item)`, `onRenameStart`, and `onRenameCancel` complete the set.'],
+        ['tab-select', '{ id, item, originalEvent }', 'Click, or Enter/Space on non-`<button>` hosts.'],
+        ['tab-close', '{ id, item, originalEvent }', 'Close button, middle-click, or `Delete` (closable and not pinned).'],
+        ['tab-unpin', '{ id, item, originalEvent }', 'Pin icon click on a pinned tab.'],
+        ['tab-contextmenu', '{ id, item, originalEvent }', 'Context menu on a pill.'],
+        ['tab-rename', '{ id, value, item }', 'Rename commit.'],
+      ],
+    },
   ],
   a11y: [
-    '`ArrowLeft`, `ArrowRight`, `Home`, and `End` move roving `tabindex` focus across `.agy-tab` buttons inside `role="tablist"` (paused automatically while an inline rename `<input>` is active), and `Delete` closes a focused closable tab.',
+    '`ArrowLeft`, `ArrowRight`, `Home`, and `End` move roving `tabindex` focus across `.agy-tab` buttons inside `role="tablist"` (ignored while an inline rename `<input>` has focus), and `Delete` closes a focused closable tab.',
     'Overflow popovers support `ArrowDown`, `ArrowUp`, `Home`, `End`, and `Escape` (restoring focus to the overflow trigger button).',
+    'All `tab-*` events bubble and are not composed. Every pill dispatches them, including the pills inside `<agy-tab-strip>`, so you can listen on the strip.',
   ],
 };

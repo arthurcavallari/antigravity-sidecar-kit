@@ -4,7 +4,7 @@ export default {
   section: 'Getting Started',
   title: 'Overview & Quick Start',
   description:
-    'Zero-dependency Node.js SDK, Light-DOM UI component library (`AgyUI` & `AgyShell`), archetype scaffolder (`create-agy`), and packaging CLI for Google Antigravity sidecars and native plugins.',
+    'Install the kit, scaffold a sidecar or plugin project, and find the UI components and Node modules for building Antigravity sidecars and plugins.',
   subpaths: ['.', './ui', './shell', './server'],
   sections: [
     {
@@ -13,17 +13,29 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: 'Scaffold a Hangar-ready Auxiliary Pane sidecar or native Antigravity plugin with zero external dependencies, or add the kit to an existing project:',
+          text: 'Antigravity can be extended in two ways. A sidecar is a local Node.js process that Antigravity launches from a `sidecar.json` manifest. It serves an HTML UI over loopback HTTP, and Antigravity shows that UI in an iframe in the Auxiliary Pane (right), the sidebar (left) or a full editor pane. A native plugin is a directory with a `plugin.json` that bundles skills, MCP servers, rules, hooks and agents. It is installed with `agy plugin install`, and it can also include a sidecar. This kit provides the Node server and helpers for sidecars (`antigravity-sidecar-kit/server`, `/state-sync`, and others), the browser UI library served to the iframe (`window.AgyUI`, `window.AgyShell`), and a CLI that scaffolds, lints and packages both kinds of project.',
+        },
+        {
+          type: 'p',
+          text: 'Scaffold an Auxiliary Pane sidecar or a native Antigravity plugin, or add the kit to an existing project. The kit has no runtime dependencies, and scaffolded projects depend only on the kit:',
         },
         {
           type: 'code',
           lang: 'bash',
           label: 'Terminal',
-          code: `# Interactive TTY wizard (sidecar-ui, sidecar-mcp, plugin, or plugin-sidecar)
+          code: `# Interactive wizard (sidecar-ui, sidecar-mcp, plugin, or plugin-sidecar)
 npm create agy
+# equivalent: npx antigravity-sidecar-kit init
 
-# Or install the SDK & UI component library in an existing repository
+# Headless: pass a name and flags (note the -- before flags with npm create)
+npm create agy my-panel -- --archetype sidecar-ui -y
+
+# Or add the SDK and UI component library to an existing repository
 npm install antigravity-sidecar-kit`,
+        },
+        {
+          type: 'p',
+          text: 'Hangar is the Antigravity package registry (`arthurcavallari/antigravity-hangar`). Each listing declares a capability tier: `TIER_1_TELEMETRY` (read-only UI), `TIER_2_LOCAL_TOOLING` (MCP servers, local tools) or `TIER_3_AGENT_CONTROL` (hooks, agent permissions, scheduling). `registry-entry` infers the tier from your manifests. Hangar also counts runtime dependencies other than `antigravity-sidecar-kit`; scaffolded projects score 0.',
         },
         {
           type: 'gallery',
@@ -49,7 +61,7 @@ npm install antigravity-sidecar-kit`,
       blocks: [
         {
           type: 'p',
-          text: 'Switch IDE themes or `High Contrast` in the top bar to preview all components simultaneously, or select any card for `Aux 340px` / `Sidebar 280px` width simulation and copyable HTML / `AgyUI.html` code:',
+          text: 'Change the theme or turn on `High Contrast` in the top bar to restyle every preview below. Each component page has live demos with `Aux 340px` and `Sidebar 280px` width presets and copyable HTML / `AgyUI.html` snippets:',
         },
         {
           type: 'gallery',
@@ -59,7 +71,7 @@ npm install antigravity-sidecar-kit`,
               title: 'Tabs & Tab Strip',
               route: '/components/tabs/',
               previewId: 'preview-tabs',
-              desc: 'Pill & underline strips (`<agy-tab-strip>`), overflow menu, inline rename, and pointer drag-to-reorder.',
+              desc: 'Pill and underline strips (`<agy-tab-strip>`) with overflow menu, inline rename, and drag-to-reorder.',
             },
             {
               title: 'Toggle Group',
@@ -71,7 +83,7 @@ npm install antigravity-sidecar-kit`,
               title: 'Buttons & Icon Buttons',
               route: '/components/buttons/',
               previewId: 'preview-buttons',
-              desc: 'Primary, secondary, outline, ghost & danger `.agy-btn` actions and 24px `.agy-icon-btn` triggers.',
+              desc: 'Primary, secondary, outline, ghost and danger `.agy-btn` actions and 24px `.agy-icon-btn` triggers.',
             },
             {
               title: 'Switch',
@@ -86,28 +98,58 @@ npm install antigravity-sidecar-kit`,
               desc: 'Labeled `renderField()` inputs, multiline textareas, `.agy-search-box`, and `.agy-select`.',
             },
             {
-              title: 'Cards, Badges & Status',
+              title: 'Cards & Section Bars',
               route: '/components/cards/',
-              previewId: 'preview-cards-badges',
-              desc: '`.agy-card` surfaces, `.agy-badge` semantic states, live `.agy-status-dot`, and count pills.',
+              previewId: 'preview-cards',
+              desc: '`.agy-card` surfaces with header, title, description and meta slots, plus the attention-pulse highlight.',
             },
             {
-              title: 'Context Menu, Toast & Modal',
+              title: 'Badges, Status Dots & Count Pills',
+              route: '/components/badges/',
+              previewId: 'preview-badges',
+              desc: '`.agy-badge` status states, live `.agy-status-dot` indicators, and `.agy-count-pill` counters.',
+            },
+            {
+              title: 'Empty State',
+              route: '/components/empty-state/',
+              previewId: 'preview-empty-state',
+              desc: '`renderEmptyState()` placeholder with an icon, a message, and an optional action.',
+            },
+            {
+              title: 'Context Menu',
               route: '/components/context-menu/',
-              previewId: 'preview-overlays',
-              desc: 'Viewport-clamped `openContextMenu()`, polite `showToast()`, and sandbox-safe `openDownloadModal()`.',
+              previewId: 'preview-context-menu',
+              desc: '`openContextMenu()` floating menu, clamped to the viewport, with icon, checked, disabled and danger items.',
             },
             {
-              title: 'Banners & Empty State',
+              title: 'Toast Notifications',
+              route: '/components/toast/',
+              previewId: 'preview-toast',
+              desc: '`showToast()` notifications with a title, an optional description, and an error variant.',
+            },
+            {
+              title: 'Modal & Download Dialog',
+              route: '/components/modal/',
+              previewId: 'preview-modal',
+              desc: '`.agy-modal` surface and the `openDownloadModal()` fallback for sandboxed iframes.',
+            },
+            {
+              title: 'Banners & Consent Bars',
               route: '/components/banners/',
               previewId: 'preview-banners',
-              desc: 'Info, success, warning & error `.agy-banner` bars, `.agy-consent-bar`, and `renderEmptyState()`.',
+              desc: 'Info, success, warning and error `.agy-banner` bars, plus the `.agy-consent-bar` prompt.',
             },
             {
-              title: 'Toolbars, Split Sash & Icons',
+              title: 'Chrome Bar, Toolbars & Split Sash',
               route: '/components/layout/',
-              previewId: 'preview-layout-icons',
-              desc: '`.agy-chrome-bar`, `.agy-toolbar`, resizable `<agy-split-sash>`, and 31 built-in SVG icons.',
+              previewId: 'preview-layout',
+              desc: '`.agy-chrome-bar`, `.agy-toolbar`, and the resizable `<agy-split-sash>` divider.',
+            },
+            {
+              title: 'Icons',
+              route: '/ui/icons/',
+              previewId: 'preview-icons',
+              desc: '31 built-in SVG icons through `AgyUI.iconSvg()` and `AgyUI.iconEl()`.',
             },
           ],
         },
@@ -119,41 +161,16 @@ npm install antigravity-sidecar-kit`,
       blocks: [
         {
           type: 'p',
-          text: 'Pure Node.js (`>= 20.0.0`) ESM subpaths retaining `0 External Deps` in Antigravity Hangar:',
+          text: 'The SDK is a set of Node.js ≥ 20 ESM subpaths (`antigravity-sidecar-kit/<subpath>`) with no runtime dependencies. They cover the sidecar HTTP server and UI routes, state sync and the stdio MCP bridge, the Language Server (LS) Connect RPC client, host theme and config readers, workspace and lifecycle helpers, and the scaffolder, manifest linter and hook helpers. The SDK overview lists every subpath and links to its page.',
         },
         {
           type: 'gallery',
           variant: 'sdk',
           items: [
             {
-              title: 'HTTP Server & UI Routes (`./server`, `./ui`, `./shell`)',
-              route: '/sdk/server/',
-              desc: 'Host-free `StandaloneSidecarApp`, `X-Sidecar-Token` loopback auth, and 1-call `setupSidecarServer()`.',
-            },
-            {
-              title: 'SSE StateSync & Stdio MCP Bridge (`./state-sync`)',
-              route: '/sdk/state-sync/',
-              desc: 'Per-conversation SSE state sync and `startStdioMcpBridge()` with offline atomic `state.json` fallback.',
-            },
-            {
-              title: 'Connect RPC & Framing (`./rpc`, `./binary-stream`)',
-              route: '/sdk/rpc/',
-              desc: 'Language Server RPC client, `createLsRpcCache()` deduplication, `runtime.json` cache, and WebSocket framing.',
-            },
-            {
-              title: 'Host Theme, Config & Setup (`./theme`, `./config`, `./setup`)',
-              route: '/sdk/theme/',
-              desc: '19-preset seed resolver, BOM-safe atomic `config.json` updates, and NTFS junction / `npx` installer.',
-            },
-            {
-              title: 'Workspace, Lifecycle & Launcher (`./workspace`, `./lifecycle`, `./launcher`)',
-              route: '/sdk/workspace/',
-              desc: '`file://` URI normalizer, Windows LS orphan watchdog, and self-healing diagnostic fallback launcher.',
-            },
-            {
-              title: 'Scaffolder, Validator, Hooks & Router (`./scaffolder`, `./validator`, `./hooks`, `./skill-router`)',
-              route: '/sdk/scaffolder/',
-              desc: 'Programmatic 4-archetype scaffolder, strict manifest linter, `hooks.json` runtime, and `SKILL.md` router.',
+              title: 'SDK Subpath & Barrel Index',
+              route: '/sdk/overview/',
+              desc: 'Import map for every `antigravity-sidecar-kit/<subpath>` entrypoint, with a link to each module page.',
             },
           ],
         },

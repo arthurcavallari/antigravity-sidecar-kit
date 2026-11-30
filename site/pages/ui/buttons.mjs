@@ -4,8 +4,8 @@ export default {
   section: 'Components',
   title: 'Buttons & Icon Buttons',
   description:
-    'Antigravity 2.29+ pill and compact action buttons (`.agy-btn`, `.agy-icon-btn`) across five visual intents, four heights, and animated `.spinning` icon states.',
-  uiModules: ['controls'],
+    'Styles pill and icon buttons (`.agy-btn`, `.agy-icon-btn`) to match Antigravity\'s own Button component: five variants, four heights, and a `.spinning` state for icons.',
+  uiModules: ['controls', 'surfaces'],
   subpaths: ['./ui'],
   demos: [
     {
@@ -45,7 +45,7 @@ const actions = html\`
       id: 'buttons-sizes-icons',
       heading: 'Sizes, Leading Icons & `.agy-icon-btn`',
       description:
-        'Default `.agy-btn` height is `28px` (matching Antigravity sidecar density). Add `.has-icon` for balanced optical padding, or use `.agy-icon-btn` (`24×24px`, `28×28px` inside `.agy-chrome-bar`) with `.spinning` for active refresh tasks.',
+        'Default `.agy-btn` height is 28px with 14px text and 10px side padding (Antigravity\'s "sm" button). Add `.has-icon` for balanced optical padding, or use `.agy-icon-btn` (`24×24px`, `28×28px` inside `.agy-chrome-bar`) with `.spinning` for active refresh tasks.',
       defaultWidth: 'full',
       snippets: [
         {
@@ -55,7 +55,7 @@ const actions = html\`
 <button type="button" class="agy-btn agy-btn-primary has-icon">Default (28px)</button>
 <button type="button" class="agy-btn agy-btn-md agy-btn-outline">Medium (32px)</button>
 <button type="button" class="agy-btn agy-btn-lg agy-btn-primary">Large (36px)</button>
-<button type="button" class="agy-icon-btn spinning" aria-label="Refreshing"></button>`,
+<button type="button" class="agy-icon-btn spinning" aria-label="Refreshing"><!-- AgyUI.iconSvg('refresh', 16) --></button>`,
         },
         {
           label: 'AgyUI.html (JSX)',
@@ -82,11 +82,11 @@ const refreshBtn = html\`
       heading: 'Button CSS Classes (`controls.css`)',
       columns: ['Class', 'Dimensions', 'Description'],
       rows: [
-        ['.agy-btn', '28px height', 'Base button (`--nux-radius-pill` under Onyx UX, `--agy-control` default surface).'],
+        ['.agy-btn', '28px height', 'Base button: `--agy-control` fill, `--secondary-foreground` text, pill radius when the host defines `--nux-radius-pill` (else `--agy-radius-md`). Looks the same as `.agy-btn-secondary`.'],
         ['.agy-btn-primary / .primary', '28px height', 'High-emphasis `--agy-accent` fill with `--primary-foreground` text.'],
-        ['.agy-btn-secondary / .secondary', '28px height', 'Neutral `--agy-control` fill brightening to `--agy-ink` on hover.'],
+        ['.agy-btn-secondary / .secondary', '28px height', '`--agy-control` fill; text changes to `--agy-ink` on hover and focus.'],
         ['.agy-btn-outline / .outline', '28px height', 'Transparent fill with 1px `--agy-rule` border.'],
-        ['.agy-btn-danger / .danger', '28px height', 'Destructive red fill (`#de5555`) with white label ink.'],
+        ['.agy-btn-danger / .danger', '28px height', '`--color-red-500` fill (fallback `#de5555`), `--color-red-600` on hover, white text.'],
         ['.agy-btn-ghost / .ghost', '28px height', 'Borderless muted label button filling `--agy-control` on hover.'],
         ['.agy-btn-xs / -md / -lg', '24px / 32px / 36px', 'Explicit size modifiers; combine with `.has-icon` when prepending an SVG icon.'],
         ['.agy-icon-btn', '24×24px', 'Square/circular icon-only button; add `.active` for pressed toggle or `.spinning` to rotate child `<svg>`.'],
@@ -95,6 +95,6 @@ const refreshBtn = html\`
   ],
   a11y: [
     'Always specify `type="button"` on non-submit buttons and `aria-label` on icon-only `.agy-icon-btn` elements.',
-    'Toggleable buttons using `[aria-pressed="true"]` automatically receive the active control highlight.',
+    '`.agy-btn` with `aria-pressed="true"` or `.active` gets the `--agy-control` pressed style. `.agy-icon-btn` needs `.active`, so set both `.active` and `aria-pressed` on icon toggles.',
   ],
 };

@@ -2,6 +2,8 @@
  * @fileoverview Compiles structured page descriptors into llms.txt and llms-full.txt bundles.
  */
 
+import { pageEntryPoints } from './page-meta.mjs';
+
 function joinSiteUrl(siteUrl, route) {
   const cleanBase = String(siteUrl || '').replace(/\/+$/, '');
   const cleanRoute = route === '/' ? '/' : `/${String(route || '').replace(/^\/+|\/+$/g, '')}/`;
@@ -18,20 +20,45 @@ function renderMarkdownTable(columns, rows) {
   return [header, divider, ...body].join('\n');
 }
 
+function listLine(label, items) {
+  return items?.length ? `- ${label}: ${items.join(', ')}` : '';
+}
+
+/** Machine-readable "what can I import from where" lines built from the page's covered* inventories. */
+function renderCoverageLines(page) {
+  const pkgSpec = (subpath) => `antigravity-sidecar-kit${subpath === '.' ? '' : subpath.slice(1)}`;
+  return [
+    ...Object.entries(page.coveredExports || {}).map(([subpath, names]) =>
+      listLine(`Exports (\`${pkgSpec(subpath)}\`)`, names)
+    ),
+    ...Object.entries(page.coveredBrowserGlobals || {}).map(([name, keys]) =>
+      keys?.length ? `- Browser globals: window.${name}.{${keys.join(', ')}}` : ''
+    ),
+    listLine('Custom elements', (page.coveredElements || []).map((tag) => `<${tag}>`)),
+    listLine('Icons', page.coveredIcons),
+  ].filter(Boolean);
+}
+
 function renderPageMarkdown(page, siteUrl) {
   const lines = [];
+  const ep = pageEntryPoints(page);
   lines.push(`# ${page.title}`);
   lines.push('');
   lines.push(`URL: ${joinSiteUrl(siteUrl, page.route)}`);
-  if (page.subpaths?.length) {
-    lines.push(`Subpaths: ${page.subpaths.map((s) => `\`antigravity-sidecar-kit${s === '.' ? '' : s.slice(1)}\``).join(', ')}`);
+  if (ep.imports.length) {
+    lines.push(`Subpaths: ${ep.imports.map((s) => `\`antigravity-sidecar-kit${s === '.' ? '' : s.slice(1)}\``).join(', ')}`);
   }
-  if (page.uiModules?.length) {
-    lines.push(`AgyUI Modules: ${page.uiModules.map((m) => `\`${m}\``).join(', ')}`);
+  if (ep.cli) lines.push('CLI: `npx antigravity-sidecar-kit` (bin entry point, not an import subpath)');
+  if (ep.browserUi) {
+    lines.push(
+      `Browser API: \`window.AgyUI\` (loaded by \`<script src="/ui.js">\`; server must include modules: ${ep.modules.join(', ')})`
+    );
   }
   lines.push('');
   lines.push(page.description);
   lines.push('');
+  const coverage = renderCoverageLines(page);
+  if (coverage.length) lines.push(...coverage, '');
 
   for (const demo of page.demos || []) {
     lines.push(`## ${demo.heading}`);
@@ -57,7 +84,8 @@ function renderPageMarkdown(page, siteUrl) {
         lines.push(block.text);
         lines.push('');
       } else if (block.type === 'callout') {
-        lines.push(`> **${block.title || 'Note'}:** ${block.text}`);
+        const tag = block.variant === 'warn' || block.variant === 'err' ? 'Warning' : 'Note';
+        lines.push(`> **${tag}: ${block.title || ''}** ${block.text}`);
         lines.push('');
       } else if (block.type === 'list') {
         for (const item of block.items || []) {
@@ -65,11 +93,13 @@ function renderPageMarkdown(page, siteUrl) {
         }
         lines.push('');
       } else if (block.type === 'code') {
+        if (block.label) lines.push(`File: \`${block.label}\``);
         lines.push(`\`\`\`${block.lang || 'js'}`);
         lines.push(String(block.code || '').trimEnd());
         lines.push('```');
         lines.push('');
       } else if (block.type === 'table') {
+        if (block.heading) lines.push(`### ${block.heading}`, '');
         lines.push(renderMarkdownTable(block.columns || [], block.rows || []));
         lines.push('');
       } else if (block.type === 'gallery') {
@@ -100,19 +130,25 @@ function renderPageMarkdown(page, siteUrl) {
   return lines.join('\n').trimEnd();
 }
 
-export function renderLlmsFiles(pages = [], siteUrl = 'https://arthurcavallari.github.io/antigravity-sidecar-kit') {
+export function renderLlmsFiles(
+  pages = [],
+  siteUrl = 'https://arthurcavallari.github.io/antigravity-sidecar-kit',
+  { version } = {}
+) {
   const grouped = new Map();
   for (const page of pages) {
     const sec = page.section || 'Documentation';
     if (!grouped.has(sec)) grouped.set(sec, []);
     grouped.get(sec).push(page);
   }
+  const versionNote = version ? `> Documents antigravity-sidecar-kit@${version}.` : '';
 
   const indexLines = [
     '# Antigravity Sidecar Kit (`antigravity-sidecar-kit`)',
     '',
-    '> Zero-dependency Node.js SDK, Light-DOM UI component library (`AgyUI` & `AgyShell`), archetype scaffolder (`create-agy`), and packaging CLI for Google Antigravity sidecars and native plugins.',
+    '> Node.js server helpers, a browser UI component library (`window.AgyUI`, `window.AgyShell`), and a CLI for building Google Antigravity sidecars and native plugins.',
     '',
+    ...(versionNote ? [versionNote, ''] : []),
     `- [Full LLM Reference Bundle](${joinSiteUrl(siteUrl, '/').replace(/\/$/, '')}/llms-full.txt): Complete single-file SDK, CLI, and AgyUI component documentation.`,
     '',
   ];
@@ -127,8 +163,7 @@ export function renderLlmsFiles(pages = [], siteUrl = 'https://arthurcavallari.g
   }
 
   const fullBlocks = [
-    '# Antigravity Sidecar Kit — Complete Reference (`llms-full.txt`)',
-    '',
+    ['# Antigravity Sidecar Kit: Complete Reference (llms-full.txt)', versionNote].filter(Boolean).join('\n\n'),
     ...pages.map((page) => renderPageMarkdown(page, siteUrl)),
   ];
 

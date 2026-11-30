@@ -4,7 +4,7 @@ export default {
   section: 'Backend & Plugin SDK',
   title: 'Manifest & Plugin Validator (`./validator`)',
   description:
-    'Schema and security linter (`lintPluginOrSidecar`, `validateSidecarJson`, `validateHubManifest`) exported at both `./validator` and `./manifest-validator`.',
+    'Lints sidecar and plugin directories (`lintPluginOrSidecar`) and validates `sidecar.json` / `hub-manifest.json` objects, exported from both `./validator` and `./manifest-validator`.',
   subpaths: ['./validator', './manifest-validator'],
   coveredExports: {
     './validator': ['lintPluginOrSidecar', 'validateSidecarJson', 'validateHubManifest'],
@@ -13,21 +13,24 @@ export default {
   sections: [
     {
       id: 'validating-sidecars-and-plugins',
-      heading: 'Strict Validation & Auto-Fix (`lintPluginOrSidecar`)',
+      heading: 'Linting a Sidecar or Plugin Directory (`lintPluginOrSidecar`)',
       blocks: [
         {
           type: 'p',
-          text: 'Validates `sidecar.json` (including `SidecarSandboxConfig`, ancestor `.gemini` overlap checks, TypeScript entrypoint compatibility, and unknown keys), `hub-manifest.json`, `plugin.json` (blocking wildcard `access_grants`), `mcp_config.json`, `hooks.json`, `SKILL.md` frontmatter, and nested `plugin/sidecars/*` manifests:',
+          text: 'Checks `sidecar.json` (command/builtin, args, env, `restart_policy`, `ui_config.views`, `agent_permissions` with wildcard `access_grants` rejected, sandbox fields with deprecated and unknown keys, relative paths and `~/.gemini/{antigravity,config}` overlaps, and a missing entrypoint script), `hub-manifest.json`, `sidecars/*/sidecar.json` and `sidecars.json`, `mcp_config.json` / `.mcp.json` / `mcp.json`, `hooks.json` / `hooks/hooks.json`, `skills/*/SKILL.md` frontmatter and `rules/*.md{,c}`. `plugin.json` is read only for the plugin name.',
         },
         {
           type: 'code',
           lang: 'js',
           label: 'validate.mjs',
-          code: `import { lintPluginOrSidecar, validateSidecarJson, validateHubManifest } from 'antigravity-sidecar-kit/validator';
+          code: `import { lintPluginOrSidecar } from 'antigravity-sidecar-kit/validator';
 
 const report = lintPluginOrSidecar('./my-plugin', { strict: true, fix: false });
 if (!report.valid) {
-  console.error(report.errors);
+  for (const d of [...report.errors, ...report.warnings]) {
+    console.error(\`[\${d.severity}] \${d.ruleId} \${d.file}: \${d.message}\`);
+  }
+  process.exitCode = 1;
 }`,
         },
       ],
@@ -39,9 +42,9 @@ if (!report.valid) {
       heading: 'Exports (`./validator` & `./manifest-validator`)',
       columns: ['Symbol', 'Signature', 'Description'],
       rows: [
-        ['lintPluginOrSidecar', 'lintPluginOrSidecar(targetDir, { fix?, strict? }) -> { valid, errors, warnings, fixedCount }', 'Audits a standalone sidecar or native plugin directory tree and optionally applies safe schema auto-fixes (`fix: true`).'],
-        ['validateSidecarJson', 'validateSidecarJson(manifestObj, opts?) -> { valid, errors, warnings }', 'Validates `sidecar.json` fields (`command` vs `builtin`, `restart_policy`, `ui_config.views`, `sandbox`, `agent_permissions`).'],
-        ['validateHubManifest', 'validateHubManifest(hubObj, opts?) -> { valid, errors, warnings }', 'Validates Hangar `hub-manifest.json` metadata (`id`, `capabilityTier`, `categories`, `workspaceTriggers`).'],
+        ['lintPluginOrSidecar', 'lintPluginOrSidecar(targetDir, { fix? = false, strict? = false }?) -> { valid, errors: Diagnostic[], warnings: Diagnostic[], fixedCount }', '`Diagnostic = { ruleId, severity: "error" | "warn", file, message }`. `valid` is `errors.length === 0`, or with `strict` also `warnings.length === 0`. `fix: true` rewrites the offending files in place and counts each change in `fixedCount`.'],
+        ['validateSidecarJson', 'validateSidecarJson(obj, { targetDir?, file? }?) -> { valid, errors, warnings }', 'Validates `sidecar.json` fields (`command` vs `builtin`, `restart_policy`, `ui_config.views`, `sandbox`, `agent_permissions`). Pass `targetDir` to also warn when the `args[0]` script is missing.'],
+        ['validateHubManifest', 'validateHubManifest(obj, { packageVersion?, file? }?) -> { valid, errors, warnings }', 'Requires `version` (equal to `packageVersion` if passed), `id`, `name`, `tagline`, `author.name`, a non-empty `categories` array and a valid `capabilityTier`. Rejects `workspaceTriggers.files` entries that are `"*"`, absolute, or contain `..`.'],
       ],
     },
   ],

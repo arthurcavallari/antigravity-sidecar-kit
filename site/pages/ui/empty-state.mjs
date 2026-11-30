@@ -4,8 +4,8 @@ export default {
   section: 'Components',
   title: 'Empty State',
   description:
-    'Centered zero-data placeholder (`.agy-empty-state` & `renderEmptyState`) with 24px icon, message copy, and optional call-to-action slot.',
-  uiModules: ['surfaces'],
+    'Renders a centered placeholder for empty lists with a 24px icon, a message and an optional action (`.agy-empty-state`, `renderEmptyState`).',
+  uiModules: ['surfaces', 'controls'],
   subpaths: ['./ui'],
   coveredBrowserGlobals: {
     AgyUI: ['renderEmptyState'],
@@ -15,21 +15,23 @@ export default {
       id: 'empty-state-cta',
       heading: 'Empty State with Action Button',
       description:
-        'Recommended for `_new` conversation placeholders (`resolveActiveWorkspace().source === "new_conversation"`) or empty filter views.',
+        'Use for empty filter results, or when the sidecar is opened for a conversation that has not started yet. In that case the conversation ID is `_new`, and the server-side `resolveActiveWorkspace()` from `antigravity-sidecar-kit/workspace` reports `source: "new_conversation"`.',
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<div class="agy-empty-state">
+  <svg class="agy-icon" width="24" height="24" aria-hidden="true">…</svg>
   <span>No active sidecar trajectories in this workspace yet.</span>
   <button type="button" class="agy-btn agy-btn-primary agy-btn-xs">Start Sidecar</button>
 </div>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.renderEmptyState (HTML string)',
           lang: 'js',
-          code: `const emptyHtml = window.AgyUI.renderEmptyState({
+          code: `const { renderEmptyState } = window.AgyUI;
+listEl.innerHTML = renderEmptyState({
   icon: 'extension',
   message: 'No active sidecar trajectories in this workspace yet.',
   actionHtml: '<button type="button" class="agy-btn agy-btn-primary agy-btn-xs">Start Sidecar</button>',
@@ -44,7 +46,7 @@ export default {
       heading: 'Empty State API (`surfaces`)',
       columns: ['Symbol / Class', 'Signature', 'Description'],
       rows: [
-        ['renderEmptyState', 'renderEmptyState({ icon = "code_blocks", message = "", actionHtml = "" })', 'Escapes `message`, prepends `AgyUI.iconSvg(icon, 24)`, and appends trusted `actionHtml`.'],
+        ['renderEmptyState', 'renderEmptyState({ icon = "code_blocks", message = "", actionHtml = "" } = {}) -> string', 'Returns an HTML string; assign it with `innerHTML`. Emits `iconSvg(icon, 24)` (unknown names fall back to `code_blocks`), the HTML-escaped `message` in a `<span>`, then `actionHtml` inserted unescaped (pass trusted markup only).'],
         ['.agy-empty-state / .agy-empty', 'CSS class', 'Centered column layout (`padding: 32px 16px`, `gap: 6px`, `--agy-ink-soft` text).'],
       ],
     },

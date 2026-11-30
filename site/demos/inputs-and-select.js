@@ -14,11 +14,11 @@
       })
     );
 
-    const selectEl = AgyUI.html`<select class="agy-select" aria-label="Capability tier filter">
-      <option value="all">All Capability Tiers</option>
-      <option value="t1">Tier 1 — Telemetry</option>
-      <option value="t2">Tier 2 — Mutating</option>
-      <option value="t3">Tier 3 — Agent Control</option>
+    const selectEl = AgyUI.html`<select class="agy-select" aria-label="Filter status">
+      <option value="all">All</option>
+      <option value="running">Running</option>
+      <option value="stopped">Stopped</option>
+      <option value="errored">Errored</option>
     </select>`;
 
     row.appendChild(searchBox);

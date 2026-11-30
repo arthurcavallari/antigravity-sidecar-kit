@@ -18,7 +18,7 @@
       <div class="agy-toast error">
         <div class="agy-toast-text">
           <div class="agy-toast-title">Language Server unreachable</div>
-          <div class="agy-toast-description">Falling back to cached runtime.json credentials.</div>
+          <div class="agy-toast-description">Falling back to cached credentials.</div>
         </div>
         <button type="button" class="agy-toast-close" aria-label="Dismiss error specimen">${AgyUI.iconSvg('close', 16)}</button>
       </div>

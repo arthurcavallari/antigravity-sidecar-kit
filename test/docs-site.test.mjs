@@ -52,6 +52,9 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
     assert.equal(buildRes.themesCount, 38);
 
     assert.ok(PAGES.some((p) => p.subpaths?.includes('./cli')), './cli covered in PAGES');
+    const cliPage = readFileSync(join(outDir, 'getting-started/cli/index.html'), 'utf8');
+    assert.match(cliPage, /CLI: npx antigravity-sidecar-kit/);
+    assert.doesNotMatch(cliPage, /<span class="agy-badge accent">antigravity-sidecar-kit\/cli<\/span>/, './cli is a bin, not an import subpath badge');
     const importableSubpaths = Object.keys(pkg.exports).filter((s) => s !== './cli');
     assert.equal(importableSubpaths.length, 19);
 

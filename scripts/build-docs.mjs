@@ -208,7 +208,7 @@ export function buildDocsSite(options = {}) {
 
   writeFileSync(join(assetsDir, 'search-index.json'), JSON.stringify(allSearchEntries, null, 2), 'utf8');
 
-  const { llmsTxt, llmsFullTxt } = renderLlmsFiles(pages, siteUrl);
+  const { llmsTxt, llmsFullTxt } = renderLlmsFiles(pages, siteUrl, { version: pkg.version });
   writeFileSync(join(outDir, 'llms.txt'), llmsTxt, 'utf8');
   writeFileSync(join(outDir, 'llms-full.txt'), llmsFullTxt, 'utf8');
 

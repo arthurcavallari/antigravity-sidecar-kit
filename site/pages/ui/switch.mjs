@@ -4,7 +4,7 @@ export default {
   section: 'Components',
   title: 'Switch',
   description:
-    'Accessible binary toggle (`<agy-switch>`, `renderSwitch`, `syncSwitchState`) wrapping a native `<button role="switch">` with Medium (`44×24px`) and Small (`28×16px`) sizes.',
+    'Renders an accessible on/off switch (`<agy-switch>`, `renderSwitch`, `syncSwitchState`) around a native `<button role="switch">`, in Medium (`44×24px`) and Small (`28×16px`) sizes.',
   uiModules: ['controls'],
   subpaths: ['./ui'],
   coveredElements: ['agy-switch'],
@@ -32,7 +32,7 @@ export default {
           code: `const { html } = window.AgyUI;
 
 const toggleRow = html\`
-  <label class="docs-demo-row">
+  <label style="display: flex; align-items: center; gap: 8px;">
     <span>Auto-restart sidecar</span>
     <agy-switch
       size="sm"
@@ -52,16 +52,17 @@ const toggleRow = html\`
       heading: '`<agy-switch>` & Switch Helpers API',
       columns: ['Symbol / Attribute', 'Type', 'Default', 'Description'],
       rows: [
-        ['<agy-switch>', 'Custom Element', '—', 'Light-DOM switch dispatching `change` (`CustomEvent` with `{ detail: { checked: boolean } }`).'],
-        ['checked', 'boolean', 'false', 'Reflected boolean attribute/property controlling `.on` and `aria-checked="true"`.'],
-        ['disabled', 'boolean', 'false', 'Reflected boolean attribute/property preventing pointer and keyboard toggling.'],
+        ['<agy-switch>', 'Custom Element', '—', 'Light-DOM switch that dispatches `change` (`detail: { checked }`, bubbles) on user click or Space/Enter only; setting `.checked` or calling `syncSwitchState` does not fire it. On connect, existing children are replaced by the inner button, so put label text outside the element. Inside a `[role="switch"]` button, it instead adds a thumb and styles the parent button.'],
+        ['checked', 'boolean', 'false', 'Attribute and property controlling `.on` and `aria-checked="true"`. The property writes back to the attribute. The literal value `"false"` counts as off.'],
+        ['disabled', 'boolean', 'false', 'Attribute and property that block pointer and keyboard toggling. The literal value `"false"` counts as off.'],
         ['size', '"md" | "sm"', '"md"', '`"md"` renders `44×24px`; `"sm"` renders `28×16px` for compact card headers.'],
-        ['renderSwitch', 'renderSwitch({ on, size, disabled, title, attrs })', 'string', 'Returns accessible `<button type="button" role="switch" class="agy-switch ...">` HTML string.'],
-        ['syncSwitchState', 'syncSwitchState(el, checked, disabled?)', 'void', 'Synchronizes `.on`, `aria-checked`, `.checked`, and `.disabled` across `<agy-switch>` or `[role="switch"]` wrappers.'],
+        ['title', 'string', '—', 'Copied to the inner `<button>`.'],
+        ['renderSwitch', 'renderSwitch({ on, size, disabled, title, attrs })', 'string', 'Returns a static `<button type="button" role="switch" class="agy-switch[ sm][ on]">` string with no event handling. Wire `click` yourself and call `syncSwitchState`. `attrs` is inserted verbatim; never pass user input.'],
+        ['syncSwitchState', 'syncSwitchState(el, checked, disabled?)', 'void', 'Sets `.on`/`aria-checked` on a `[role="switch"]` button, or `.checked` on an `<agy-switch>`. Updates `disabled` only when the argument is passed. Does not dispatch `change`.'],
       ],
     },
   ],
   a11y: [
-    'Delegates focus and `Space` / `Enter` activation to an inner `<button type="button" role="switch" aria-checked="true|false">` while marking the outer `<agy-switch>` host `role="presentation"` so screen readers never announce duplicate controls.',
+    'Focus and `Space` / `Enter` go to the inner `<button role="switch" aria-checked>`. The `<agy-switch>` host gets `role="presentation"` so it is not exposed as a second control.',
   ],
 };

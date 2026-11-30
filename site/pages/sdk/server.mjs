@@ -4,7 +4,7 @@ export default {
   section: 'Backend & Plugin SDK',
   title: 'HTTP Server & Asset Routes (`./server`)',
   description:
-    'Host-free `StandaloneSidecarApp` (`createSidecarApp`), symlink-safe static asset serving with `?token=` rewriting, UI/shell route factories, and one-call `setupSidecarServer`.',
+    'Creates the sidecar HTTP server (`createSidecarApp`), which runs with or without Antigravity, and registers its static files, UI routes and shell routes with `setupSidecarServer`.',
   subpaths: ['./server'],
   coveredExports: {
     './server': [
@@ -32,7 +32,11 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: '`createSidecarApp()` returns an instance of `StandaloneSidecarApp` that implements the exact `sidecar_sdk` `SidecarApp` interface (`app.page()`, `app.api()`, `app.run()`, `app.close()`) without crashing when `ANTIGRAVITY_SIDECAR_WEB_PORT` or `ANTIGRAVITY_LS_ADDRESS` are unset, while enforcing `X-Sidecar-Token` on all `app.api()` routes (including `GET`), `413` body limits, and `403` non-loopback `Origin` rejection.',
+          text: '`sidecar_sdk` is the module Antigravity provides to sidecars it launches. It cannot be installed from npm. This package works without it: `Response` objects fall back to `FallbackResponse` and `/preload.js` falls back to `FALLBACK_PRELOAD_JS`. `agentapi` is the Antigravity CLI that sends messages to conversations and starts new ones; the `/_sidecar/*` routes and `/api/notify` call it.',
+        },
+        {
+          type: 'p',
+          text: '`createSidecarApp()` returns a `StandaloneSidecarApp` with `page()`, `api()`, `run()` and `close()`. Inside Antigravity it binds `ANTIGRAVITY_SIDECAR_WEB_PORT`. Run by hand, it binds a random free port (read `app.port` after `run()`). Every request whose `Origin` is neither loopback nor in `corsOrigins` gets 403. When a token is set (`ANTIGRAVITY_SIDECAR_UI_TOKEN`, injected by Antigravity, or the `uiToken` option), `api()` routes of any method return 401 unless the request has a matching `X-Sidecar-Token` header or `?token=` parameter. `window.sidecar.fetch` from `/preload.js` adds the header for you. `page()` routes are not token-checked; call `enforceSidecarToken()` in a page handler that needs protection. JSON bodies over `bodyLimitBytes` (default 10 MiB) get 413.',
         },
         {
           type: 'code',
@@ -49,7 +53,8 @@ const { sync } = setupSidecarServer(app, {
 });
 
 app.api('/api/ping', async () => ({ ok: true, ts: Date.now() }), 'POST');
-await app.run();`,
+await app.run();
+console.log(\`http://127.0.0.1:\${app.port}/\`);`,
         },
       ],
     },
@@ -60,19 +65,19 @@ await app.run();`,
       heading: 'Exports (`antigravity-sidecar-kit/server`)',
       columns: ['Symbol', 'Signature / Type', 'Description'],
       rows: [
-        ['createSidecarApp', 'createSidecarApp(opts?) -> StandaloneSidecarApp', 'Factory creating a loopback-hardened `StandaloneSidecarApp` compatible with Antigravity, local dev, and `node --test`.'],
-        ['StandaloneSidecarApp', 'class StandaloneSidecarApp', 'HTTP server class supporting `.page()`, `.api()`, `.run()`, `.close()`, async `/_sidecar/*` `agentapi` proxy, and `AsyncLocalStorage` request context.'],
-        ['setupSidecarServer', 'setupSidecarServer(app, opts?) -> { app, sync }', 'Registers `/compiled_tailwind.css`, `/agy.css`, `/shell.css`, `/shell.js`, `AgyUI` routes, `uiDir` HTML/static assets, and optional `StateSync` routes.'],
+        ['createSidecarApp', 'createSidecarApp({ port? = ANTIGRAVITY_SIDECAR_WEB_PORT || 0, host? = \'127.0.0.1\', uiToken?, bodyLimitBytes? = 10485760, corsOrigins?, defaultModel? = \'flash\', preloadJs?, projectId?, conversationId?, workspace?, agentApiFn? }?) -> StandaloneSidecarApp', 'Creates a `StandaloneSidecarApp` bound to 127.0.0.1. Works inside Antigravity, from the command line, and under `node --test`. Port 0 binds a random free port; read `app.port` after `await app.run()`.'],
+        ['StandaloneSidecarApp', 'class StandaloneSidecarApp', '`page(path, (query, ctx) => string | Response)` serves GET/HEAD. `api(path, (data, ctx) => object | Response, method = \'POST\')` receives the query parameters (minus `token`) merged with the JSON body. A plain object return is sent as JSON, and `result.status` is used as the HTTP status when it is 100-599. A thrown error with `err.status` sends that status. `ctx` is `{ req, res, headers, url, query }`. `run()` also registers `/preload.js`, `GET /_sidecar/health` and the `POST /_sidecar/send-message`, `/_sidecar/new-conversation` and `/_sidecar/get-conversation-metadata` agentapi proxies, unless you registered those paths yourself.'],
+        ['setupSidecarServer', 'setupSidecarServer(app, { uiDir?, assets?, uiModules?, registerUi? = true, corsOrigins?, host?, bodyLimitBytes?, enableStateSync?, stateSyncOptions? }?) -> { app, sync }', 'Registers `/agy.css` and `/compiled_tailwind.css` (host stylesheet proxy), `/shell.css`, `/shell.js`, the AgyUI routes (unless `registerUi: false`), and one route per `assets` entry (default: `/` and `/ui.html` -> `<uiDir>/index.html`). Other files in `uiDir` are not served unless you list them in `assets: { \'/app.js\': [\'app.js\', \'text/javascript; charset=utf-8\'] }`. When `stateSyncOptions` is passed (or `enableStateSync: true`), it also calls `registerStateSyncRoutes` and returns the `StateSync` as `sync`. Otherwise `sync` is `null`.'],
         ['registerUiRoutes', 'registerUiRoutes(app, opts?) -> void', 'Registers `/ui.css`, `/ui.js`, and per-module `/ui/<mod>.(css|js)` routes on `app`.'],
-        ['createAssetHandler', 'createAssetHandler(uiDir, relPathOrMap, contentType?, opts?)', 'Symlink/hardlink/traversal-hardened static asset handler that injects `?token=&v=&conversationId=` onto local HTML `src`/`href` attributes.'],
-        ['createAgyCssHandler', 'createAgyCssHandler(opts?) -> Handler', 'Proxies host `/compiled_tailwind.css` wrapped in `@layer agy-host` (degrading gracefully to an empty stylesheet comment offline).'],
+        ['createAssetHandler', 'createAssetHandler(uiDir, relPath | { [route]: [relPath, contentType?, opts?] }, contentType?, opts?) -> Handler | { [route]: Handler }', 'Serves one file from `uiDir`: 403 for paths outside `uiDir`, symlinks and hard-linked files; 404 for missing files. In `.html` files, when a UI token is set, appends `token`, `v` (boot timestamp) and `conversationId` to `src`/`href` values that start with `/`. Relative URLs are left unchanged. With a route map, it returns one handler per route.'],
+        ['createAgyCssHandler', 'createAgyCssHandler(opts?) -> Handler', 'Fetches the Language Server\'s stylesheet (`/compiled_tailwind.css` or the `<link>` stylesheets on its index page), removes `!important`, moves `@property` rules outside the layer, wraps the rest in `@layer agy-host`, and caches the result per address. The body is empty when `ANTIGRAVITY_LS_ADDRESS` is unset or the fetch fails.'],
         ['createShellCssHandler', 'createShellCssHandler(opts?) -> Handler', 'Serves `AGY_SHELL_CSS` as `text/css; charset=utf-8`.'],
         ['createShellClientHandler', 'createShellClientHandler(opts?) -> Handler', 'Serves `AGY_CLIENT_JS` as `text/javascript; charset=utf-8`.'],
         ['createUiCssHandler', 'createUiCssHandler(opts?) -> Handler', 'Serves `buildAgyUiCss(modules)` (supporting `?modules=` query filtering).'],
         ['createUiJsHandler', 'createUiJsHandler(opts?) -> Handler', 'Serves `buildAgyUiJs(modules)` (supporting `?modules=` query filtering).'],
-        ['enforceSidecarToken', 'enforceSidecarToken(rawCtx?, expectedToken?) -> boolean', 'Verifies loopback `Origin` and timing-safe `X-Sidecar-Token` / `?token=` match.'],
+        ['enforceSidecarToken', 'enforceSidecarToken(rawCtx?, expectedToken?) -> boolean', 'Returns false for a non-loopback `Origin`. Returns true when `expectedToken` (default `ANTIGRAVITY_SIDECAR_UI_TOKEN`) is empty. Otherwise compares `X-Sidecar-Token` or `?token=` with `expectedToken` in constant time. With no argument it reads the current request context; use it inside `page()` handlers, which are not token-checked.'],
         ['getCurrentRequestContext', 'getCurrentRequestContext() -> object | null', 'Returns the active `AsyncLocalStorage` HTTP request context inside `app.page()` / `app.api()` handlers.'],
-        ['resolvePreloadJs', 'resolvePreloadJs() -> string', 'Loads Antigravity built-in `sidecar_sdk` preload script or falls back to `FALLBACK_PRELOAD_JS`.'],
+        ['resolvePreloadJs', 'resolvePreloadJs(env = process.env) -> string', 'Returns the contents of `sidecar_sdk`\'s `preload.js`, found through `import.meta.resolve(\'sidecar_sdk\')`, `ANTIGRAVITY_PATH`, `ANTIGRAVITY_EXECUTABLE_DATA_DIR` or `~/.gemini/antigravity/lib/node_modules`. Returns `FALLBACK_PRELOAD_JS` if none exists. Results are cached per `env`.'],
         ['FALLBACK_PRELOAD_JS', 'string', 'Standalone `/preload.js` bridge providing `window.sidecar`, `theme-change`, `workspace-change`, and modifier key forwarding.'],
         ['FallbackResponse', 'class FallbackResponse', 'Lightweight `{ body, contentType, status, headers }` response carrier used when `sidecar_sdk` is absent.'],
       ],

@@ -383,13 +383,16 @@ describe('antigravity-sidecar-kit/ui components and Light-DOM Custom Elements (l
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     assert.equal(triggerRestored, true, 'Escape closes context menu and restores focus to trigger');
 
-    ui.openContextMenu({ clientX: 140, clientY: 180, target: menuTrigger }, [
+    const pinMenu = ui.openContextMenu({ clientX: 140, clientY: 180, target: menuTrigger }, [
       { id: 'disabled-item', label: 'Disabled', disabled: true },
       { separator: true },
       { id: 'pin', icon: 'keep', label: 'Pin Tab', checked: true, onClick: () => (menuClicked = true) },
     ]);
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    // linkedom does not track focus; mirror what a browser does after the menu focuses its item.
+    Object.defineProperty(doc, 'activeElement', { configurable: true, get: () => pinMenu.querySelector('[data-menu-id="pin"]') });
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    delete doc.activeElement;
     assert.equal(menuClicked, true);
     win.innerWidth = 800;
 
@@ -527,16 +530,17 @@ describe('antigravity-sidecar-kit/ui components and Light-DOM Custom Elements (l
     preTg.addEventListener('change', (e) => preChanges.push(e.detail.value));
     assert.equal(preTg.value, 'context');
     assert.deepEqual(
-      Array.from(preTg.querySelectorAll('.agy-toggle-item')).map((b) => [b.tabIndex, b.getAttribute('aria-selected')]),
+      Array.from(preTg.querySelectorAll('.agy-toggle-item')).map((b) => [b.tabIndex, b.getAttribute('aria-checked'), b.getAttribute('aria-selected')]),
       [
-        [0, 'true'],
-        [-1, 'false'],
+        [0, 'true', null],
+        [-1, 'false', null],
       ]
     );
     preTg.querySelector('[data-tab="mcp"]').click();
     assert.equal(preTg.value, 'mcp');
     assert.equal(preTg.querySelector('[data-tab="mcp"]').classList.contains('active'), true);
-    assert.equal(preTg.querySelector('[data-tab="mcp"]').getAttribute('aria-selected'), 'true');
+    assert.equal(preTg.querySelector('[data-tab="mcp"]').getAttribute('aria-checked'), 'true');
+    assert.equal(preTg.querySelector('[data-tab="mcp"]').getAttribute('aria-selected'), null);
     assert.deepEqual(preChanges, ['mcp']);
     preTg.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     assert.equal(preTg.value, 'context');

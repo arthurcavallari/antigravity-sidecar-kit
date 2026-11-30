@@ -12,7 +12,7 @@
         <span class="agy-badge running"><span class="agy-badge-dot"></span>Running</span>
         <span class="agy-badge hibernated"><span class="agy-badge-dot"></span>${mapped.label}</span>
         <span class="agy-badge stopped"><span class="agy-badge-dot"></span>Stopped</span>
-        <span class="agy-badge errored"><span class="agy-badge-dot"></span>Errored</span>
+        <span class="agy-badge errored"><span class="agy-badge-dot"></span>Error</span>
         <span class="agy-badge starting"><span class="agy-badge-dot"></span>Starting</span>
         <span class="agy-badge builtin">Built-in</span>
       </div>

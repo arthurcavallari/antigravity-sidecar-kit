@@ -2,9 +2,9 @@ export default {
   id: 'sdk-launcher',
   route: '/sdk/launcher/',
   section: 'Backend & Plugin SDK',
-  title: 'Resilient Sidecar Launcher (`./launcher`)',
+  title: 'Sidecar Launcher (`./launcher`)',
   description:
-    'Wrapper supervisor (`runSidecarLauncher`) that discovers `node` across GUI PATHs, forwards loader flags, and serves an interactive diagnostic page on `ANTIGRAVITY_SIDECAR_WEB_PORT` if startup crashes.',
+    'Starts a sidecar server through a launcher (`runSidecarLauncher`) that finds `node`, forwards loader flags, and serves a diagnostic page with a Retry button on `ANTIGRAVITY_SIDECAR_WEB_PORT` when the server exits with an error.',
   subpaths: ['./launcher'],
   coveredExports: {
     './launcher': [
@@ -25,11 +25,11 @@ export default {
   sections: [
     {
       id: 'diagnostic-fallback-launcher',
-      heading: 'Graceful Crash Diagnostics in the Auxiliary Pane (`launch.mjs`)',
+      heading: 'Diagnostic Page on Startup Failure (`launch.mjs`)',
       blocks: [
         {
           type: 'p',
-          text: 'Instead of leaving a blank Auxiliary Pane iframe when `node_modules` is missing or a startup exception occurs, `runSidecarLauncher` catches early child exits and binds a self-healing diagnostic page on `ANTIGRAVITY_SIDECAR_WEB_PORT` with captured stderr and a live Retry button:',
+          text: 'Instead of leaving a blank Auxiliary Pane iframe, `runSidecarLauncher` runs `entryScript` as a child process. When the child exits non-zero (other than 64), it serves a diagnostic page on `ANTIGRAVITY_SIDECAR_WEB_PORT` with the captured output and a Retry button, and restarts the child when Retry is clicked. Pass `requiredPaths` to show install instructions instead when `node_modules` is missing. The returned promise resolves to the exit code; nothing calls `process.exit`. If `ANTIGRAVITY_SIDECAR_WEB_PORT` is unset the page binds a random port that nobody loads, so Antigravity should always provide it.',
         },
         {
           type: 'code',
@@ -38,9 +38,11 @@ export default {
           code: `import { fileURLToPath } from 'node:url';
 import { runSidecarLauncher } from 'antigravity-sidecar-kit/launcher';
 
-await runSidecarLauncher({
+process.exitCode = await runSidecarLauncher({
   entryScript: fileURLToPath(new URL('./server.mjs', import.meta.url)),
   title: 'My Sidecar',
+  requiredPaths: [fileURLToPath(new URL('./node_modules', import.meta.url))],
+  registerSignalHandlers: true,
 });`,
         },
       ],
@@ -52,18 +54,18 @@ await runSidecarLauncher({
       heading: 'Exports (`antigravity-sidecar-kit/launcher`)',
       columns: ['Symbol', 'Signature / Value', 'Description'],
       rows: [
-        ['runSidecarLauncher', 'runSidecarLauncher(opts) -> Promise<void>', 'Supervises `entryScript` (`title` / `sidecarName` / `name`), holding open a retryable diagnostic HTTP page on `ANTIGRAVITY_SIDECAR_WEB_PORT` whenever startup fails.'],
-        ['runSidecarProcess', 'runSidecarProcess(nodeBin, args, opts?) -> Promise<RunResult>', 'Spawns the child Node process, buffers bounded stdout/stderr (`MAX_OUTPUT_CHARS`), and forwards signals cleanly.'],
-        ['resolveNodeBinary', 'resolveNodeBinary(opts?) -> string', 'Resolves a Node `>= 20` binary across `process.execPath`, nvm/fnm/Volta/Homebrew paths, and system `PATH`.'],
+        ['runSidecarLauncher', 'runSidecarLauncher(opts) -> Promise<number>', 'Runs `entryScript` (`title` / `sidecarName` / `name`) and loops: on a non-zero exit other than 64 it serves a retryable diagnostic page, then restarts the child. Resolves with the child\'s exit code (0 or 64) via `exitFn`. `registerSignalHandlers: true` (default `false`) forwards SIGINT, SIGTERM and SIGHUP to the child.'],
+        ['runSidecarProcess', 'runSidecarProcess(command, args?, { cwd?, env?, maxOutputChars? = 4000, forwardOutput? = true, onChildSpawned?, spawnFn? }?) -> Promise<{ exitCode, signal, output } | { notFound: true, output }>', 'Spawns `command` with piped stdout/stderr, echoes both to the parent when `forwardOutput` is true, and keeps the last `maxOutputChars` characters of combined output. Never rejects. Does not forward signals; use `runSidecarLauncher({ registerSignalHandlers: true })` for that.'],
+        ['resolveNodeBinary', 'resolveNodeBinary({ execPath?, env?, versions?, existsFn? }?) -> { command: string, env: Record<string, string>, toString(): string }', 'Picks a Node executable in this order: `ANTIGRAVITY_NODE_BIN` / `ANTIGRAVITY_NODE_BINARY`, the current `execPath` if it is node, the Electron `execPath` with `ELECTRON_RUN_AS_NODE=1`, the first `node` on `PATH`, then the Homebrew, `/usr/local`, `/usr/bin` or Program Files locations. Does not check the Node version.'],
         ['resolveNodeLoaderArgs', 'resolveNodeLoaderArgs(execArgv?) -> string[]', 'Forwards active Node loader flags and Antigravity `sidecar_sdk/register_loader.js` hooks to child processes.'],
-        ['buildDiagnosticPageHtml', 'buildDiagnosticPageHtml(info) -> string', 'Renders a theme-adaptive HTML error report with escaped stack traces and a retry trigger.'],
-        ['showPageUntilRetry', 'showPageUntilRetry(port, html, opts?) -> Promise<{ retried: true }>', 'Serves the diagnostic page on `127.0.0.1:<port>` until the user clicks Retry.'],
-        ['killChild', 'killChild(childProc, signal?) -> boolean', 'Synchronously sends a termination signal to a spawned child process if still running.'],
+        ['buildDiagnosticPageHtml', 'buildDiagnosticPageHtml(problem | { title?, intro?, steps?, output? }, details? | output?, { title?, pageId? }?) -> string', 'Returns a self-contained HTML page (light/dark via `color-scheme`) for problem `"missing-deps"`, `"not-installed"`, `"outdated"` or any other value, which renders as "<title> stopped" with the exit code and captured output. Captured output is HTML-escaped. The Retry button POSTs `/__launcher/retry` and reloads once the page marker is gone.'],
+        ['showPageUntilRetry', 'showPageUntilRetry(port: number, html: string, opts?) | showPageUntilRetry(problem, details?, { port?, host? = "127.0.0.1", title?, uiToken?, onListening?, onError? }?) -> Promise<{ retried: true }>', 'Serves `html` (or `buildDiagnosticPageHtml(problem, details)`) on `host:port` until an authorized `POST /__launcher/retry` arrives: `Origin` must be loopback or absent, and when `ANTIGRAVITY_SIDECAR_UI_TOKEN` is set the `X-Sidecar-Token` header or `?token=` must match. Then closes the server and resolves. Rejects if listen fails.'],
+        ['killChild', 'killChild(child, signal? = "SIGTERM", { platform?, execFn? }?) -> boolean', 'Windows: `taskkill /T /F` on the process tree (signal ignored), falling back to `child.kill(signal)` if `taskkill` fails. Other platforms: `child.kill(signal)`. Returns false only if `child` is null or the kill call throws; does not check whether the process is still alive.'],
         ['escapeHtml', 'escapeHtml(str) -> string', 'Escapes `&`, `<`, `>`, `"`, and `\'` in captured terminal output before embedding in diagnostic HTML.'],
-        ['LAUNCHER_META_NAME', 'string', '`<meta name="...">` marker identifying diagnostic fallback pages to health probes.'],
+        ['LAUNCHER_META_NAME', '"antigravity-sidecar-launcher"', 'Name of the `<meta>` tag stamped into diagnostic pages. The Retry script reloads once a fetched page no longer contains it.'],
         ['WEB_PORT_ENV_VAR', '"ANTIGRAVITY_SIDECAR_WEB_PORT"', 'Environment variable name supplying the assigned loopback HTTP port.'],
-        ['MAX_OUTPUT_CHARS', 'number', 'Ring-buffer character cap for captured startup stdout/stderr logs.'],
-        ['USAGE_ERROR_EXIT_CODE', '64', '`EX_USAGE` exit code treated as non-retryable configuration error.'],
+        ['MAX_OUTPUT_CHARS', '4000', 'Default number of trailing characters of combined stdout+stderr kept for the diagnostic page.'],
+        ['USAGE_ERROR_EXIT_CODE', '64', '`EX_USAGE` exit code. The launcher returns it instead of showing a diagnostic page or restarting.'],
       ],
     },
   ],
