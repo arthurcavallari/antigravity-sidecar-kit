@@ -1319,4 +1319,147 @@ describe('Task 6: registry-entry & Hangar tier inference', () => {
       removeLinkOrDir(tmp);
     }
   });
+
+  it('supports Antigravity 2.35.2 sandbox.allowed_rpcs, camelCase agentPermissions, .sh/.ps1/.htm scans, and aligned wrapper dependencies', () => {
+    const rootPkg = JSON.parse(readFileSync(join(KIT_ROOT, 'package.json'), 'utf8'));
+    const createAgyPkg = JSON.parse(
+      readFileSync(join(KIT_ROOT, 'packages', 'create-agy', 'package.json'), 'utf8')
+    );
+    const createLegacyPkg = JSON.parse(
+      readFileSync(
+        join(KIT_ROOT, 'packages', 'create-antigravity-sidecar', 'package.json'),
+        'utf8'
+      )
+    );
+    assert.equal(createAgyPkg.dependencies['antigravity-sidecar-kit'], `^${rootPkg.version}`);
+    assert.equal(createLegacyPkg.dependencies['antigravity-sidecar-kit'], `^${rootPkg.version}`);
+    for (const rel of [
+      'README.md',
+      'packages/create-agy/README.md',
+      'packages/create-antigravity-sidecar/README.md',
+    ]) {
+      const md = readFileSync(join(KIT_ROOT, rel), 'utf8');
+      assert.match(md, /2\.0%E2%80%932\.35\.2/, `${rel} badge URL must target 2.35.2`);
+      assert.match(md, /Antigravity 2\.0–2\.35\.2/, `${rel} badge alt must target 2.35.2`);
+    }
+
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-tier-2352-'));
+    try {
+      const makePlugin = (slug, sidecarJson, extraFiles = {}) => {
+        const dir = join(tmp, slug);
+        mkdirSync(join(dir, 'sidecars', 'panel'), { recursive: true });
+        writeJsonNoBom(join(dir, 'plugin.json'), {
+          name: `agy-${slug}`,
+          description: '2.35.2 fixture',
+          version: '1.0.0',
+        });
+        writeJsonNoBom(join(dir, 'sidecars', 'panel', 'sidecar.json'), sidecarJson);
+        for (const [rel, content] of Object.entries(extraFiles)) {
+          const full = join(dir, rel);
+          mkdirSync(join(full, '..'), { recursive: true });
+          writeFileSync(full, content, 'utf8');
+        }
+        return dir;
+      };
+
+      // 1. Read-only sandbox.allowed_rpcs records allowlist reason without escalating past TIER_2
+      const roRpcDir = makePlugin('ro-rpc', {
+        command: 'node',
+        args: ['launch.mjs'],
+        sandbox: { allowed_rpcs: ['GetAllCascadeTrajectories', 'GetUserStatus'] },
+      });
+      const roRes = inferPluginTier(roRpcDir);
+      assert.equal(roRes.tier, 'TIER_2_LOCAL_TOOLING');
+      assert.ok(roRes.reasons.some((r) => r.includes('declares sandbox RPC allowlist')));
+
+      // 2. Mutating sandbox.allowed_rpcs & camelCase allowedRpcs escalate to TIER_3_AGENT_CONTROL
+      const mutRpcDir = makePlugin('mut-rpc', {
+        command: 'node',
+        args: ['launch.mjs'],
+        sandbox: { allowed_rpcs: ['GetUserStatus', 'SendUserCascadeMessage'] },
+      });
+      const mutRes = inferPluginTier(mutRpcDir);
+      assert.equal(mutRes.tier, 'TIER_3_AGENT_CONTROL');
+      assert.ok(mutRes.reasons.some((r) => r.includes('grants agent or host control')));
+
+      const camelRpcDir = makePlugin('camel-rpc', {
+        command: 'node',
+        args: ['launch.mjs'],
+        sandbox: {
+          allowedRpcs: ['/exa.language_server_pb.LanguageServerService/JetboxWriteState'],
+        },
+      });
+      assert.equal(inferPluginTier(camelRpcDir).tier, 'TIER_3_AGENT_CONTROL');
+
+      // 3. camelCase agentPermissions (allowsUserInteractions, accessGrants, workspaceUris)
+      for (const [slug, agentPermissions] of [
+        ['camel-ui', { allowsUserInteractions: true }],
+        ['camel-grants', { accessGrants: ['terminal'] }],
+        ['camel-ws', { workspaceUris: ['file:///workspace'] }],
+      ]) {
+        const d = makePlugin(slug, { command: 'node', args: ['launch.mjs'], agentPermissions });
+        assert.equal(inferPluginTier(d).tier, 'TIER_3_AGENT_CONTROL', slug);
+      }
+
+      // 4. .sh / .ps1 / .htm source markers + expanded RPC markers (ForkConversation, SendAgentMessage)
+      const shDir = makePlugin(
+        'sh-marker',
+        { command: 'node', args: ['launch.mjs'] },
+        { 'sidecars/panel/run.sh': '#!/bin/sh\nagentapi send-message "deploy"\n' }
+      );
+      assert.equal(inferPluginTier(shDir).tier, 'TIER_3_AGENT_CONTROL');
+
+      const ps1Dir = makePlugin(
+        'ps1-marker',
+        { command: 'node', args: ['launch.mjs'] },
+        {
+          'sidecars/panel/invoke.ps1':
+            'Invoke-RestMethod -Uri "http://127.0.0.1/exa.language_server_pb.LanguageServerService/ForkConversation"\n',
+        }
+      );
+      assert.equal(inferPluginTier(ps1Dir).tier, 'TIER_3_AGENT_CONTROL');
+
+      // 5. Standalone sidecar repo: read-only allowed_rpcs stays TIER_1, mutating allowed_rpcs / camelCase agentPermissions -> TIER_3
+      const scRepo = join(tmp, 'antigravity-rpc-probe');
+      scaffolder.scaffoldProject({
+        name: 'rpc-probe',
+        archetype: 'sidecar-ui',
+        targetDir: scRepo,
+        github: 'octocat',
+      });
+      const scJsonPath = join(scRepo, 'sidecar.json');
+      const baseScJson = JSON.parse(readFileSync(scJsonPath, 'utf8'));
+      writeJsonNoBom(scJsonPath, {
+        ...baseScJson,
+        sandbox: { allowed_rpcs: ['GetUserStatus'] },
+      });
+      assert.equal(
+        buildRegistryEntry({ repoRoot: scRepo, kitRoot: KIT_ROOT, agyValidate: false })
+          .capabilityTier,
+        'TIER_1_TELEMETRY'
+      );
+
+      writeJsonNoBom(scJsonPath, {
+        ...baseScJson,
+        sandbox: { allowedRpcs: ['ManageSidecar'] },
+      });
+      assert.equal(
+        buildRegistryEntry({ repoRoot: scRepo, kitRoot: KIT_ROOT, agyValidate: false })
+          .capabilityTier,
+        'TIER_3_AGENT_CONTROL'
+      );
+
+      writeJsonNoBom(scJsonPath, {
+        ...baseScJson,
+        agentPermissions: { accessGrants: ['read_file(docs)'] },
+      });
+      assert.equal(
+        buildRegistryEntry({ repoRoot: scRepo, kitRoot: KIT_ROOT, agyValidate: false })
+          .capabilityTier,
+        'TIER_3_AGENT_CONTROL'
+      );
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
 });
