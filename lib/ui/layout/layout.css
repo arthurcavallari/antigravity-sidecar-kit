@@ -85,6 +85,9 @@ body.resizing-split :is(agy-split-sash, .agy-split-sash) .sash-line {
 
 agy-split-sash[direction="horizontal"],
 .agy-split-sash-v {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 6px;
   height: 100%;
   margin: 0 -3px;
@@ -96,11 +99,29 @@ agy-split-sash[direction="horizontal"],
   touch-action: none;
 }
 
+:is(agy-split-sash[direction="horizontal"], .agy-split-sash-v) .sash-line {
+  width: 1px;
+  height: 100%;
+  transition: width var(--agy-dur) var(--agy-ease), opacity var(--agy-dur) var(--agy-ease);
+}
+
+:is(agy-split-sash[direction="horizontal"], .agy-split-sash-v):is(:hover, :focus-visible, .dragging) .sash-line,
+body.resizing-split-h :is(agy-split-sash[direction="horizontal"], .agy-split-sash-v) .sash-line {
+  width: 7px;
+  height: 100%;
+  opacity: 0.5;
+}
+
 body.resizing-split {
   cursor: row-resize !important;
   user-select: none !important;
 }
 
-body.resizing-split iframe {
+body.resizing-split-h {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+:is(body.resizing-split, body.resizing-split-h) iframe {
   pointer-events: none !important;
 }

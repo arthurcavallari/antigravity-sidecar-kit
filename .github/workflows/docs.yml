@@ -1,0 +1,78 @@
+name: docs
+
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to build and deploy (used by publish.yml after bumping version)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build static docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      can_deploy: ${{ steps.npm_gate.outputs.can_deploy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run test:e2e
+      - run: npm run docs:build
+      - id: npm_gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] || [ "${EVENT_NAME}" = "workflow_call" ]; then
+            echo "can_deploy=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          ver="$(node -p "require('./package.json').version")"
+          kit_pub="$(npm view "antigravity-sidecar-kit@${ver}" version 2>/dev/null || true)"
+          agy_pub="$(npm view "create-agy" version 2>/dev/null || true)"
+          if [ "${kit_pub}" = "${ver}" ] && [ -n "${agy_pub}" ]; then
+            echo "can_deploy=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::notice::Skipping Pages deploy on push because antigravity-sidecar-kit@${ver} or create-agy is not published on npm yet."
+            echo "can_deploy=false" >> "${GITHUB_OUTPUT}"
+          fi
+      - uses: actions/configure-pages@v5
+        if: steps.npm_gate.outputs.can_deploy == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.npm_gate.outputs.can_deploy == 'true'
+        with:
+          path: dist/docs
+
+  deploy:
+    name: deploy to GitHub Pages
+    needs: build
+    if: needs.build.outputs.can_deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

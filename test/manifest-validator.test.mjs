@@ -737,6 +737,21 @@ describe('manifest-validator', () => {
         writeFileSync(join(pluginDir, 'sidecars.json'), '{ malformed', 'utf8');
         const badCfg = lintPluginOrSidecar(pluginDir);
         assert.ok(badCfg.errors.some((e) => e.file === 'sidecars.json'));
+
+        // Native Antigravity plugin-scoped hooks.json ({ "<pluginName>": { "<Event>": [...] } }) enforces HOOK-SCHEMA-01 & 02
+        writeFileSync(join(pluginDir, 'sidecars.json'), JSON.stringify({ entries: [] }));
+        writeFileSync(
+          join(pluginDir, 'hooks.json'),
+          JSON.stringify({
+            'multi-sidecar-plugin': {
+              InvalidNativeEvent: [{ type: 'command', command: 'node scripts/missing-native.mjs' }],
+              SessionStart: [{ type: 'command', command: 'node hooks/missing-route.mjs' }],
+            },
+          })
+        );
+        const nativeHookLint = lintPluginOrSidecar(pluginDir);
+        assert.ok(nativeHookLint.errors.some((e) => e.ruleId === 'HOOK-SCHEMA-01' && e.message.includes('InvalidNativeEvent')));
+        assert.equal(nativeHookLint.warnings.filter((w) => w.ruleId === 'HOOK-SCHEMA-02').length, 2);
       } finally {
         rmSync(pluginDir, { recursive: true, force: true });
       }

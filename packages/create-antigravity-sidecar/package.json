@@ -1,6 +1,6 @@
 {
   "name": "create-antigravity-sidecar",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "type": "module",
   "description": "npm create antigravity-sidecar: scaffold a Google Antigravity Auxiliary Pane sidecar (thin wrapper around antigravity-sidecar-kit).",
   "license": "MIT",
@@ -8,7 +8,7 @@
     "name": "Arthur Cavallari",
     "url": "https://github.com/arthurcavallari"
   },
-  "homepage": "https://github.com/arthurcavallari/antigravity-sidecar-kit#readme",
+  "homepage": "https://arthurcavallari.github.io/antigravity-sidecar-kit/",
   "bugs": {
     "url": "https://github.com/arthurcavallari/antigravity-sidecar-kit/issues"
   },

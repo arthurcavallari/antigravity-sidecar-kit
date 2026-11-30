@@ -58,9 +58,12 @@ describe('antigravity-sidecar-kit/ui components and Light-DOM Custom Elements (l
     assert.equal(stripEl.querySelector('.agy-tab-drop-hint'), null);
     const [pill1, pill2] = stripEl.querySelectorAll('.agy-tab');
     assert.equal(pill1.dataset.tabId, 't1');
-    assert.equal(pill1.querySelector('.agy-tab-close')?.getAttribute('tabindex'), '0');
+    assert.equal(pill1.getAttribute('tabindex'), '0', 'active tab has roving tabindex="0"');
+    assert.equal(pill2.getAttribute('tabindex'), '-1', 'inactive tab has roving tabindex="-1"');
+    assert.equal(pill1.querySelector('.agy-tab-close')?.hasAttribute('tabindex'), false, 'no nested tabindex inside <button role="tab">');
+    assert.equal(pill1.querySelector('.agy-tab-close')?.hasAttribute('role'), false, 'no nested role="button" inside <button role="tab">');
     assert.equal(pill1.querySelector('.agy-tab-close svg')?.getAttribute('width'), '13');
-    assert.equal(pill1.querySelector('.agy-tab-pin')?.getAttribute('tabindex'), '-1');
+    assert.equal(pill1.querySelector('.agy-tab-pin')?.hasAttribute('tabindex'), false);
     assert.equal(pill2.querySelector('.agy-tab-ext-badge')?.title, 'Opened externally');
 
     // Custom iconElement replacement and icon: null removal without clobbering _opts
@@ -380,13 +383,16 @@ describe('antigravity-sidecar-kit/ui components and Light-DOM Custom Elements (l
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     assert.equal(triggerRestored, true, 'Escape closes context menu and restores focus to trigger');
 
-    ui.openContextMenu({ clientX: 140, clientY: 180, target: menuTrigger }, [
+    const pinMenu = ui.openContextMenu({ clientX: 140, clientY: 180, target: menuTrigger }, [
       { id: 'disabled-item', label: 'Disabled', disabled: true },
       { separator: true },
       { id: 'pin', icon: 'keep', label: 'Pin Tab', checked: true, onClick: () => (menuClicked = true) },
     ]);
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    // linkedom does not track focus; mirror what a browser does after the menu focuses its item.
+    Object.defineProperty(doc, 'activeElement', { configurable: true, get: () => pinMenu.querySelector('[data-menu-id="pin"]') });
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    delete doc.activeElement;
     assert.equal(menuClicked, true);
     win.innerWidth = 800;
 
@@ -524,16 +530,17 @@ describe('antigravity-sidecar-kit/ui components and Light-DOM Custom Elements (l
     preTg.addEventListener('change', (e) => preChanges.push(e.detail.value));
     assert.equal(preTg.value, 'context');
     assert.deepEqual(
-      Array.from(preTg.querySelectorAll('.agy-toggle-item')).map((b) => [b.tabIndex, b.getAttribute('aria-selected')]),
+      Array.from(preTg.querySelectorAll('.agy-toggle-item')).map((b) => [b.tabIndex, b.getAttribute('aria-checked'), b.getAttribute('aria-selected')]),
       [
-        [0, 'true'],
-        [-1, 'false'],
+        [0, 'true', null],
+        [-1, 'false', null],
       ]
     );
     preTg.querySelector('[data-tab="mcp"]').click();
     assert.equal(preTg.value, 'mcp');
     assert.equal(preTg.querySelector('[data-tab="mcp"]').classList.contains('active'), true);
-    assert.equal(preTg.querySelector('[data-tab="mcp"]').getAttribute('aria-selected'), 'true');
+    assert.equal(preTg.querySelector('[data-tab="mcp"]').getAttribute('aria-checked'), 'true');
+    assert.equal(preTg.querySelector('[data-tab="mcp"]').getAttribute('aria-selected'), null);
     assert.deepEqual(preChanges, ['mcp']);
     preTg.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     assert.equal(preTg.value, 'context');
@@ -669,6 +676,56 @@ describe('antigravity-sidecar-kit/ui components and Light-DOM Custom Elements (l
     sashEl.remove();
     assert.equal(doc.body.classList.contains('resizing-split'), false);
     assert.deepEqual(splitEvents, [0.5]);
+
+    // Horizontal <agy-split-sash direction="horizontal"> toggles body.resizing-split-h for col-resize cursor
+    const hSash = ui.html`<agy-split-sash direction="horizontal"></agy-split-sash>`;
+    splitBox.appendChild(hSash);
+    hSash.dispatchEvent(new win.PointerEvent('pointerdown', { button: 0, pointerId: 3 }));
+    assert.equal(doc.body.classList.contains('resizing-split-h'), true);
+    hSash.remove();
+    assert.equal(doc.body.classList.contains('resizing-split-h'), false);
+
+    // Standalone <agy-tab> is keyboard focusable and activates on Enter/Space
+    assert.equal(tabEl.getAttribute('tabindex'), '0');
+    tabEl.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert.equal(tabEvents.filter((e) => e[0] === 'select').length, 2);
+
+    // isPinned: true sets data-pinned="true", reveals pin icon, and clamps unpinned tab drag reorder
+    const pinStrip = doc.createElement('div');
+    doc.body.appendChild(pinStrip);
+    ui.reconcileTabStrip(pinStrip, [
+      { id: 'pin', label: 'Pinned Hub', isPinned: true, active: true },
+      { id: 'alpha', label: 'Alpha', active: false },
+      { id: 'beta', label: 'Beta', active: false },
+    ]);
+    const [pinPill, alphaPill, betaPill] = pinStrip.querySelectorAll('.agy-tab');
+    assert.equal(pinPill.dataset.pinned, 'true', 'isPinned: true sets dataset.pinned="true"');
+    assert.equal(pinPill.querySelector('.agy-tab-pin')?.classList.contains('hidden'), false, 'isPinned: true shows pin icon');
+    stubRect(pinStrip, { left: 0, right: 300, top: 0, bottom: 32, width: 300, height: 32 });
+    stubRect(pinPill, { left: 0, right: 80, top: 4, bottom: 28, width: 80, height: 24 });
+    stubRect(alphaPill, { left: 84, right: 164, top: 4, bottom: 28, width: 80, height: 24 });
+    stubRect(betaPill, { left: 168, right: 248, top: 4, bottom: 28, width: 80, height: 24 });
+    let clampedOrder = null;
+    ui.bindTabDragController(pinStrip, {
+      onReorder: (ids) => {
+        clampedOrder = ids;
+      },
+    });
+    betaPill.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 9, clientX: 200, clientY: 15 }));
+    win.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, buttons: 1, pointerId: 9, clientX: 5, clientY: 15 }));
+    win.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, pointerId: 9, clientX: 5, clientY: 15 }));
+    assert.deepEqual(clampedOrder, ['pin', 'beta', 'alpha'], 'unpinned tab cannot reorder ahead of isPinned: true tab');
+
+    // showToast preserves static non-live .agy-toast specimens in document.body
+    const specimenWrap = doc.createElement('div');
+    specimenWrap.className = 'docs-inline-specimen';
+    specimenWrap.innerHTML = '<div class="agy-toast"><div class="agy-toast-title">Static Specimen</div></div>';
+    doc.body.insertBefore(specimenWrap, doc.body.firstChild);
+    const live1 = ui.showToast('First live', { durationMs: 0 });
+    const live2 = ui.showToast('Second live', { durationMs: 0 });
+    assert.ok(doc.body.contains(specimenWrap.querySelector('.agy-toast')), 'static .agy-toast specimen preserved');
+    assert.equal(doc.body.contains(live1), false, 'previous live toast replaced');
+    assert.equal(doc.body.contains(live2), true, 'current live toast mounted');
   });
 
   it('isDownloadSandboxed detects top-level windows, cross-origin frames, and ancestor sandbox attributes', () => {

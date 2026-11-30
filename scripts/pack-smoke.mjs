@@ -33,6 +33,8 @@ try {
 
   const installed = join(app, 'node_modules', pkg.name);
   assert.equal(existsSync(join(installed, 'test')), false, 'test/ must not be published');
+  assert.equal(existsSync(join(installed, 'site')), false, 'site/ must not be published');
+  assert.equal(existsSync(join(installed, 'dist')), false, 'dist/ must not be published');
 
   // Every bin resolves (npx == npm exec), including create-agy and agy-kit
   for (const bin of Object.keys(pkg.bin)) {

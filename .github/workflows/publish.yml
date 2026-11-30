@@ -34,6 +34,8 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      release_tag: ${{ steps.release.outputs.tag }}
     permissions:
       contents: write
       checks: write
@@ -109,12 +111,24 @@ jobs:
             git push origin HEAD:main
           fi
       - run: npm publish --provenance --access public
-      - name: Create GitHub Release
+      - id: release
+        name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(node -p "require('./package.json').version")"
           tag="v${version}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
           if ! gh release view "${tag}" >/dev/null 2>&1; then
             gh release create "${tag}" --title "${tag}" --generate-notes --verify-tag
           fi
+
+  deploy-docs:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      ref: ${{ needs.publish.outputs.release_tag }}

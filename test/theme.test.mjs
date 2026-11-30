@@ -50,7 +50,7 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
 
     const dark = resolveHostTheme({ themeMode: 2 });
     assert.ok(dark.luminance < 0.02);
-    assert.equal(dark.theme, 'Onyx Dark');
+    assert.equal(dark.theme, 'Default Dark');
     assert.equal(dark.cssVariables['--agy-ink-soft'], 'color-mix(in srgb, #FFFFFF 88%, #070708)');
     assert.equal(dark.cssVariables['--agy-canvas'], '#070708');
     assert.equal(dark.cssVariables['--link'], '#6a9fcb');
@@ -63,7 +63,7 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     assert.equal(darkDefault.mode, 'dark');
     assert.equal(darkDefault.themeType, 'dark');
     assert.equal(darkDefault.contrast, 'normal');
-    assert.equal(darkDefault.theme, 'Onyx Dark');
+    assert.equal(darkDefault.theme, 'Default Dark');
     assert.equal(darkDefault.vars['--cm-bg'], '#070708');
     assert.equal(darkDefault.vars['--cm-text'], '#FFFFFF');
     assert.equal(darkDefault.vars['--cm-accent'], '#2F71E3');
@@ -101,17 +101,43 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     }
   });
 
-  it('maintains >= 4.6:1 WCAG contrast on 88% --agy-ink-soft across all built-in Antigravity 2.29.0 presets and Onyx tokens', () => {
-    const mix88 = (fgHex, bgHex) => {
+  it('maintains >= 4.6:1 WCAG contrast on --agy-ink-soft across all 19 built-in Antigravity 2.34.0 presets and Onyx tokens', () => {
+    const evalInkSoftRgb = (expr, fgHex, bgHex) => {
+      const m = String(expr).match(/(\d+(?:\.\d+)?)%/);
+      const w = m ? Number(m[1]) / 100 : 1;
       const fg = parseCssColor(fgHex);
       const bg = parseCssColor(bgHex);
-      return fg.map((c, i) => Math.round(c * 0.88 + bg[i] * 0.12));
+      return fg.map((c, i) => Math.round(c * w + bg[i] * (1 - w)));
     };
     const contrastRatio = (rgbA, rgbB) => {
       const l1 = computeRelativeLuminance(rgbA);
       const l2 = computeRelativeLuminance(rgbB);
       return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
     };
+
+    assert.deepEqual(Object.keys(BUILT_IN_THEMES.dark), [
+      'Default Dark',
+      'Legacy Dark',
+      'Catppuccin',
+      'Dracula',
+      'Everforest',
+      'Gruvbox Material',
+      'Monokai',
+      'Nord',
+      'One Dark Pro',
+      'Tokyo Night',
+      'Solarized Dark',
+      'Vesper',
+    ]);
+    assert.deepEqual(Object.keys(BUILT_IN_THEMES.light), [
+      'Default Light',
+      'Legacy Light',
+      'Catppuccin',
+      'Everforest',
+      'Gruvbox Material',
+      'One Light',
+      'Solarized Light',
+    ]);
 
     for (const [mode, table] of Object.entries(BUILT_IN_THEMES)) {
       const themeMode = mode === 'light' ? 'THEME_MODE_LIGHT' : 'THEME_MODE_DARK';
@@ -122,9 +148,9 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
         assert.equal(res.cssVariables['--background'], seeds.background);
         assert.equal(res.cssVariables['--foreground'], seeds.foregroundOverride);
         assert.equal(res.cssVariables['--primary'], seeds.primary);
-        const inkSoftRgb = mix88(seeds.foregroundOverride, seeds.background);
+        const inkSoftRgb = evalInkSoftRgb(res.cssVariables['--agy-ink-soft'], seeds.foregroundOverride, seeds.background);
         const ratio = contrastRatio(inkSoftRgb, parseCssColor(seeds.background));
-        assert.ok(ratio >= 4.6, `${mode}/${presetName} 88% ink-soft contrast ${ratio.toFixed(2)}:1 must be >= 4.6:1`);
+        assert.ok(ratio >= 4.6, `${mode}/${presetName} --agy-ink-soft contrast ${ratio.toFixed(2)}:1 must be >= 4.6:1`);
       }
     }
 
@@ -223,10 +249,19 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
         'jetski.contrast': '2',
       });
       const defaultDarkOnyx = resolveHostTheme({ themeMode: 'THEME_MODE_DARK' }, storagePath);
-      assert.equal(defaultDarkOnyx.theme, 'Onyx Dark');
+      assert.equal(defaultDarkOnyx.theme, 'Default Dark');
       assert.equal(defaultDarkOnyx.contrast, 'high');
       assert.equal(defaultDarkOnyx.cssVariables['--background'], '#050507');
       assert.equal(defaultDarkOnyx.cssVariables['--secondary-foreground'], '#EAEBF1');
+
+      const everforestDark = resolveHostTheme({ themeMode: 2, preset: 'Everforest' });
+      assert.equal(everforestDark.cssVariables['--background'], '#2d353b');
+      assert.equal(everforestDark.cssVariables['--primary-foreground'], '#232a2e');
+      assert.equal(everforestDark.cssVariables['--code-foreground'], '#a7c080');
+
+      const nordDark = resolveHostTheme({ themeMode: 2, preset: 'Nord' });
+      assert.equal(nordDark.cssVariables['--background'], '#2E3440');
+      assert.equal(nordDark.cssVariables['--primary-foreground'], '#2E3440');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -520,5 +555,136 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     const lightCharts = resolveHostTheme({ themeMode: 1 });
     assert.equal(lightCharts.cssVariables['--chart-1'], '#2563eb');
     assert.equal(lightCharts.cssVariables['--chart-6'], '#0284c7');
+  });
+
+  it('maintains strict 1:1 native Antigravity v2.35.2 token parity across ONYX_THEME_TOKENS and seed formulas', () => {
+    const onyxDarkHc = resolveHostTheme({ themeMode: 2, preset: 'Default Dark', contrast: 2 });
+    assert.equal(onyxDarkHc.cssVariables['--border'], 'rgb(255 255 255 / 0.11)');
+    assert.equal(onyxDarkHc.cssVariables['--card-border'], 'rgb(255 255 255 / 0.13)');
+
+    const onyxLightHc = resolveHostTheme({ themeMode: 1, preset: 'Default Light', contrast: 2 });
+    assert.equal(onyxLightHc.cssVariables['--border'], 'rgb(10 10 12 / 0.11)');
+    assert.equal(onyxLightHc.cssVariables['--card-border'], 'rgb(10 10 12 / 0.12)');
+    assert.equal(onyxLightHc.cssVariables['--link'], '#1d588e');
+
+    const catppuccinDark = resolveHostTheme({ themeMode: 2, preset: 'Catppuccin', contrast: 1 });
+    assert.equal(catppuccinDark.cssVariables['--primary-foreground'], '#ffffff');
+    assert.equal(catppuccinDark.cssVariables['--secondary-foreground'], 'color-mix(in srgb, #CAD3F5 75%, #24273A)');
+    assert.equal(catppuccinDark.cssVariables['--muted-foreground'], 'color-mix(in srgb, #CAD3F5 50%, #24273A)');
+    assert.equal(catppuccinDark.cssVariables['--placeholder'], 'color-mix(in srgb, #CAD3F5 30%, #24273A)');
+
+    const vesperDark = resolveHostTheme({ themeMode: 2, preset: 'Vesper', contrast: 1 });
+    assert.equal(vesperDark.cssVariables['--primary-foreground'], '#101010');
+
+    const solarizedHc = resolveHostTheme({ themeMode: 1, preset: 'Solarized Light', contrast: 2 });
+    assert.equal(solarizedHc.cssVariables['--border'], 'rgba(0, 0, 0, 0.12)');
+    assert.equal(solarizedHc.cssVariables['--link'], '#1d588e');
+  });
+
+  it('syncs body[data-newux-theme] and theme classes on DOMContentLoaded when /shell.js executes in <head> before <body> exists (P0-1)', () => {
+    const runHeadScriptScenario = (cachedPayload = null) => {
+      const dclListeners = [];
+      const rootAttrs = new Map();
+      const rootStyles = new Map();
+      const bodyAttrs = new Map();
+      const bodyClasses = new Set();
+      let bodyRef = null;
+
+      const rootEl = {
+        hasAttribute: (k) => rootAttrs.has(k),
+        toggleAttribute: (k, force) => (force ? rootAttrs.set(k, '') : rootAttrs.delete(k)),
+        dataset: new Proxy(
+          {},
+          {
+            get: (_t, prop) => rootAttrs.get(`data-${String(prop)}`),
+            set: (_t, prop, val) => {
+              rootAttrs.set(`data-${String(prop)}`, String(val));
+              return true;
+            },
+          }
+        ),
+        style: {
+          getPropertyValue: (k) => rootStyles.get(k) || '',
+          setProperty: (k, v) => rootStyles.set(k, String(v)),
+          removeProperty: (k) => rootStyles.delete(k),
+        },
+        classList: { contains: () => false },
+      };
+
+      const bodyEl = {
+        hasAttribute: (k) => bodyAttrs.has(k),
+        getAttribute: (k) => (bodyAttrs.has(k) ? bodyAttrs.get(k) : null),
+        setAttribute: (k, v) => bodyAttrs.set(k, String(v)),
+        removeAttribute: (k) => bodyAttrs.delete(k),
+        classList: {
+          toggle: (cls, force) => (force ? bodyClasses.add(cls) : bodyClasses.delete(cls)),
+          contains: (cls) => bodyClasses.has(cls),
+        },
+      };
+
+      const doc = {
+        readyState: 'loading',
+        documentElement: rootEl,
+        get body() {
+          return bodyRef;
+        },
+      };
+      const win = {
+        location: { href: 'http://127.0.0.1:5000/', search: '' },
+        matchMedia: (q) => ({ matches: String(q).includes('dark') }),
+        addEventListener: (ev, fn) => {
+          if (ev === 'DOMContentLoaded') dclListeners.push(fn);
+        },
+      };
+      win.parent = win;
+      win.document = doc;
+
+      vm.runInNewContext(AGY_CLIENT_JS, {
+        URLSearchParams,
+        sessionStorage: {
+          getItem: (k) => (k === 'agy.theme.v1' && cachedPayload ? JSON.stringify(cachedPayload) : null),
+          setItem: () => {},
+        },
+        window: win,
+        document: doc,
+      });
+
+      assert.equal(dclListeners.length, 1, 'registers DOMContentLoaded fallback when document.body is null');
+      assert.equal(bodyAttrs.size, 0, 'body untouched before parsing');
+      bodyRef = bodyEl;
+      for (const fn of dclListeners) fn();
+      return { rootAttrs, rootStyles, bodyAttrs, bodyClasses };
+    };
+
+    // 1. Standalone default load (no cached payload): applies Onyx dark attributes onto <body>
+    const standalone = runHeadScriptScenario(null);
+    assert.equal(standalone.rootAttrs.get('data-theme'), 'dark');
+    assert.equal(standalone.bodyAttrs.get('data-agy-theme'), '');
+    assert.equal(standalone.bodyAttrs.get('data-newux-theme'), 'onyx');
+    assert.equal(standalone.bodyClasses.has('theme-dark'), true);
+    assert.equal(standalone.bodyClasses.has('dark'), true);
+
+    // 2. Cached Default Light Onyx payload in sessionStorage: preserves light Onyx on <body>
+    const cachedLight = runHeadScriptScenario({
+      theme: 'Default Light',
+      themeType: 'light',
+      cssVariables: { '--background': '#FFFFFF', '--foreground': '#0A0A0C' },
+    });
+    assert.equal(cachedLight.rootAttrs.get('data-theme'), 'light');
+    assert.equal(cachedLight.bodyAttrs.get('data-agy-theme'), '');
+    assert.equal(cachedLight.bodyAttrs.get('data-newux-theme'), 'onyx');
+    assert.equal(cachedLight.bodyClasses.has('theme-light'), true);
+    assert.equal(cachedLight.bodyClasses.has('dark'), false);
+
+    // 3. Cached non-Onyx Tokyo Night payload in sessionStorage: keeps data-newux-theme absent on <body>
+    const cachedNonOnyx = runHeadScriptScenario({
+      theme: 'Tokyo Night',
+      themeType: 'dark',
+      cssVariables: { '--background': '#1A1B26', '--foreground': '#A9B1D6', '--secondary': '#232433' },
+    });
+    assert.equal(cachedNonOnyx.rootAttrs.get('data-theme'), 'dark');
+    assert.equal(cachedNonOnyx.bodyAttrs.get('data-agy-theme'), '');
+    assert.equal(cachedNonOnyx.bodyAttrs.has('data-newux-theme'), false);
+    assert.equal(cachedNonOnyx.bodyClasses.has('theme-dark'), true);
   });
 });

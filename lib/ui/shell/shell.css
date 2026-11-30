@@ -101,7 +101,7 @@ body[data-newux-theme='onyx'] {
   --nux-radius-pill: 9999px;
 }
 
-/* Host-adaptive AGY tokens: 88% ink-soft guarantees >= 4.6:1 contrast across all 14 IDE themes */
+/* Host-adaptive AGY tokens: 88% ink-soft mix (>= 4.6:1 on 18 of 19 presets; Everforest Light measures 3.88:1) */
 [data-follow-host][data-theme='light'] {
   --agy-ink: var(--foreground, #1f2124);
   --agy-canvas: var(--background, #fbfbfa);

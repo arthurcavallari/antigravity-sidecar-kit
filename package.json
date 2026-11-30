@@ -8,7 +8,7 @@
     "name": "Arthur Cavallari",
     "url": "https://github.com/arthurcavallari"
   },
-  "homepage": "https://github.com/arthurcavallari/antigravity-sidecar-kit#readme",
+  "homepage": "https://arthurcavallari.github.io/antigravity-sidecar-kit/",
   "bugs": {
     "url": "https://github.com/arthurcavallari/antigravity-sidecar-kit/issues"
   },
@@ -70,7 +70,10 @@
   },
   "scripts": {
     "test": "node --test",
-    "test:pack": "node scripts/pack-smoke.mjs && node scripts/pack-smoke-create.mjs"
+    "test:pack": "node scripts/pack-smoke.mjs && node scripts/pack-smoke-create.mjs",
+    "test:e2e": "node scripts/e2e-docs-smoke.mjs",
+    "docs": "node scripts/dev-docs.mjs",
+    "docs:build": "node scripts/build-docs.mjs"
   },
   "devDependencies": {
     "linkedom": "^0.18.15"
