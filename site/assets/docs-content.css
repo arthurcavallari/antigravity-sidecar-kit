@@ -63,6 +63,12 @@
   text-decoration: underline;
 }
 
+.docs-inline-link {
+  color: var(--docs-link, var(--agy-accent));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .docs-p,
 .docs-list {
   margin: 0 0 12px;

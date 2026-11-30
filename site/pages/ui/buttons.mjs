@@ -16,7 +16,7 @@ export default {
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<button type="button" class="agy-btn agy-btn-primary">Primary</button>
 <button type="button" class="agy-btn agy-btn-secondary">Secondary</button>
@@ -26,7 +26,7 @@ export default {
 <button type="button" class="agy-btn agy-btn-primary" disabled>Disabled</button>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html } = window.AgyUI;
 
@@ -49,7 +49,7 @@ const actions = html\`
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<button type="button" class="agy-btn agy-btn-xs agy-btn-secondary">Extra Small (24px)</button>
 <button type="button" class="agy-btn agy-btn-primary has-icon">Default (28px)</button>
@@ -58,7 +58,7 @@ const actions = html\`
 <button type="button" class="agy-icon-btn spinning" aria-label="Refreshing"><!-- AgyUI.iconSvg('refresh', 16) --></button>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html, iconEl } = window.AgyUI;
 

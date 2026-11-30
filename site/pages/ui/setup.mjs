@@ -43,7 +43,7 @@ await app.run();`,
         },
         {
           type: 'p',
-          text: '`stateSyncOptions` also registers the state-sync routes (`/api/events`, `/api/mutate`, `/api/notify`, `/mcp`); see State Sync. `registerUiRoutes(app, { modules })` registers only the `/ui.css`, `/ui.js` and `/ui/<module>.*` routes. `setupSidecarServer` calls it for you, so call it yourself only if you set `registerUi: false` or wire routes without `setupSidecarServer`. A request such as `/ui.js?modules=core,tabs` overrides `uiModules` for that request.',
+          text: '`stateSyncOptions` also registers the state-sync routes (`/api/events`, `/api/events/close`, `/api/mutate`, `/api/notify`, `/mcp`); see State Sync. `registerUiRoutes(app, { modules })` registers only the `/ui.css`, `/ui.js` and `/ui/<module>.*` routes. `setupSidecarServer` calls it for you, so call it yourself only if you set `registerUi: false` or wire routes without `setupSidecarServer`. A request such as `/ui.js?modules=core,tabs` overrides `uiModules` for that request.',
         },
         {
           type: 'p',

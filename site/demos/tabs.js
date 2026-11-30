@@ -49,9 +49,9 @@
       panel.textContent = cur ? `Active view: ${cur.label} (${cur.id})` : 'No open tabs.';
     }
 
+    sync();
     stageEl.appendChild(strip);
     stageEl.appendChild(panel);
-    sync();
   };
 
   demos['tabs-sub-underline'] = function mountTabsSub(stageEl, { AgyUI }) {

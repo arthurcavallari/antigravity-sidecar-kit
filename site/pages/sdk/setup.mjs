@@ -44,7 +44,7 @@ await runSidecarSetup({
           type: 'list',
           items: [
             '`--link` (default unless `repoRoot` is inside an npx cache or `node_modules`): creates a directory junction (Windows) or symlink (macOS/Linux) at `~/.gemini/config/sidecars/<id>` pointing to `repoRoot`, so edits take effect on the next restart.',
-            '`--copy` (also used automatically when `repoRoot` is under `_npx/` or `node_modules/`): copies the source tree, minus `.git`, `.superpowers`, `.idea`, `.vscode` and every `node_modules` package except `antigravity-sidecar-kit`, to `~/.gemini/hangar/packages/<id>@<version>` and links to that copy, so deleting the original checkout does not break the sidecar. Other npm dependencies are not copied; vendor or bundle them first.',
+            '`--copy` (also used when `repoRoot` is under `_npx/` or `node_modules/`): copies the source tree, minus `.git`, `.superpowers`, `.idea`, `.vscode` and every `node_modules` package except `antigravity-sidecar-kit`, to `~/.gemini/hangar/packages/<id>@<version>` and links to that copy, so deleting the original checkout does not break the sidecar. Other npm dependencies are not copied; vendor or bundle them first.',
             '`--uninstall`: removes the link (a real directory is kept unless `--force` is passed), deletes `~/.gemini/hangar/packages/<id>@*` copies, runs `onUninstall`, sets `sidecars[id].enabled = false` in `config.json`, and sends `SIDECAR_ACTION_DISABLE`.',
           ],
         },

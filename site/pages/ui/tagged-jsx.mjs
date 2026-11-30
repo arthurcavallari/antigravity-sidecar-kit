@@ -5,7 +5,7 @@ export default {
   title: 'HTML Templates (`AgyUI.html`) & Core Runtime',
   description:
     'Build DOM with the `AgyUI.html` tagged template, the `el`/`h` hyperscript helper, `apiCall`, and the host visibility helpers.',
-  uiModules: ['core', 'tabs', 'controls'],
+  uiModules: ['core', 'controls', 'surfaces'],
   subpaths: ['./ui'],
   coveredBrowserGlobals: {
     AgyUI: ['html', 'el', 'h', 'clear', 'escHtml', 'esc', 'apiCall', 'VISIBILITY_MESSAGE_TYPE', 'readHostVisibility'],
@@ -33,7 +33,7 @@ export default {
         {
           label: 'AgyUI.html template',
           lang: 'js',
-          code: `const { html, clear } = window.AgyUI; // <agy-switch> needs the 'controls' UI module
+          code: `const { html, clear } = window.AgyUI; // needs 'controls' (<agy-switch>) and 'surfaces' (.agy-card)
 let items = [{ id: 1, text: 'First item', done: false }];
 let draft = '';
 function render(root) {

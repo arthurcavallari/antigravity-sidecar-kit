@@ -580,4 +580,111 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     assert.equal(solarizedHc.cssVariables['--border'], 'rgba(0, 0, 0, 0.12)');
     assert.equal(solarizedHc.cssVariables['--link'], '#1d588e');
   });
+
+  it('syncs body[data-newux-theme] and theme classes on DOMContentLoaded when /shell.js executes in <head> before <body> exists (P0-1)', () => {
+    const runHeadScriptScenario = (cachedPayload = null) => {
+      const dclListeners = [];
+      const rootAttrs = new Map();
+      const rootStyles = new Map();
+      const bodyAttrs = new Map();
+      const bodyClasses = new Set();
+      let bodyRef = null;
+
+      const rootEl = {
+        hasAttribute: (k) => rootAttrs.has(k),
+        toggleAttribute: (k, force) => (force ? rootAttrs.set(k, '') : rootAttrs.delete(k)),
+        dataset: new Proxy(
+          {},
+          {
+            get: (_t, prop) => rootAttrs.get(`data-${String(prop)}`),
+            set: (_t, prop, val) => {
+              rootAttrs.set(`data-${String(prop)}`, String(val));
+              return true;
+            },
+          }
+        ),
+        style: {
+          getPropertyValue: (k) => rootStyles.get(k) || '',
+          setProperty: (k, v) => rootStyles.set(k, String(v)),
+          removeProperty: (k) => rootStyles.delete(k),
+        },
+        classList: { contains: () => false },
+      };
+
+      const bodyEl = {
+        hasAttribute: (k) => bodyAttrs.has(k),
+        getAttribute: (k) => (bodyAttrs.has(k) ? bodyAttrs.get(k) : null),
+        setAttribute: (k, v) => bodyAttrs.set(k, String(v)),
+        removeAttribute: (k) => bodyAttrs.delete(k),
+        classList: {
+          toggle: (cls, force) => (force ? bodyClasses.add(cls) : bodyClasses.delete(cls)),
+          contains: (cls) => bodyClasses.has(cls),
+        },
+      };
+
+      const doc = {
+        readyState: 'loading',
+        documentElement: rootEl,
+        get body() {
+          return bodyRef;
+        },
+      };
+      const win = {
+        location: { href: 'http://127.0.0.1:5000/', search: '' },
+        matchMedia: (q) => ({ matches: String(q).includes('dark') }),
+        addEventListener: (ev, fn) => {
+          if (ev === 'DOMContentLoaded') dclListeners.push(fn);
+        },
+      };
+      win.parent = win;
+      win.document = doc;
+
+      vm.runInNewContext(AGY_CLIENT_JS, {
+        URLSearchParams,
+        sessionStorage: {
+          getItem: (k) => (k === 'agy.theme.v1' && cachedPayload ? JSON.stringify(cachedPayload) : null),
+          setItem: () => {},
+        },
+        window: win,
+        document: doc,
+      });
+
+      assert.equal(dclListeners.length, 1, 'registers DOMContentLoaded fallback when document.body is null');
+      assert.equal(bodyAttrs.size, 0, 'body untouched before parsing');
+      bodyRef = bodyEl;
+      for (const fn of dclListeners) fn();
+      return { rootAttrs, rootStyles, bodyAttrs, bodyClasses };
+    };
+
+    // 1. Standalone default load (no cached payload): applies Onyx dark attributes onto <body>
+    const standalone = runHeadScriptScenario(null);
+    assert.equal(standalone.rootAttrs.get('data-theme'), 'dark');
+    assert.equal(standalone.bodyAttrs.get('data-agy-theme'), '');
+    assert.equal(standalone.bodyAttrs.get('data-newux-theme'), 'onyx');
+    assert.equal(standalone.bodyClasses.has('theme-dark'), true);
+    assert.equal(standalone.bodyClasses.has('dark'), true);
+
+    // 2. Cached Default Light Onyx payload in sessionStorage: preserves light Onyx on <body>
+    const cachedLight = runHeadScriptScenario({
+      theme: 'Default Light',
+      themeType: 'light',
+      cssVariables: { '--background': '#FFFFFF', '--foreground': '#0A0A0C' },
+    });
+    assert.equal(cachedLight.rootAttrs.get('data-theme'), 'light');
+    assert.equal(cachedLight.bodyAttrs.get('data-agy-theme'), '');
+    assert.equal(cachedLight.bodyAttrs.get('data-newux-theme'), 'onyx');
+    assert.equal(cachedLight.bodyClasses.has('theme-light'), true);
+    assert.equal(cachedLight.bodyClasses.has('dark'), false);
+
+    // 3. Cached non-Onyx Tokyo Night payload in sessionStorage: keeps data-newux-theme absent on <body>
+    const cachedNonOnyx = runHeadScriptScenario({
+      theme: 'Tokyo Night',
+      themeType: 'dark',
+      cssVariables: { '--background': '#1A1B26', '--foreground': '#A9B1D6', '--secondary': '#232433' },
+    });
+    assert.equal(cachedNonOnyx.rootAttrs.get('data-theme'), 'dark');
+    assert.equal(cachedNonOnyx.bodyAttrs.get('data-agy-theme'), '');
+    assert.equal(cachedNonOnyx.bodyAttrs.has('data-newux-theme'), false);
+    assert.equal(cachedNonOnyx.bodyClasses.has('theme-dark'), true);
+  });
 });

@@ -32,7 +32,7 @@ export default {
             [
               'sidecar-ui',
               'antigravity-<id>',
-              'Standalone `sidecar.json`, `hub-manifest.json`, `launch.mjs`, `server.mjs`, `setup.mjs`, `ui/`, CI workflows',
+              'Standalone `sidecar.json`, `hub-manifest.json`, `launch.mjs`, `server.mjs`, `setup.mjs`, `ui/`, `test/`, CI workflows',
               '`npm install && npm run setup` (links `~/.gemini/config/sidecars/<id>` to the repo; `npm run setup:copy` installs a snapshot copy instead)',
             ],
             [
@@ -45,13 +45,13 @@ export default {
               'plugin',
               'agy-<id>',
               '`plugin/plugin.json` + `--components` (default `skills,mcp`; any of `skills`, `mcp`, `rules`, `hooks`, `agents`) + `test/`, CI workflows. Private package; ships as a `.tgz`, not via npm.',
-              '`npm run build:plugin` + `agy plugin install`',
+              '`npm install && npm run build:plugin && agy plugin install ./dist/plugin/agy-<id>`',
             ],
             [
               'plugin-sidecar',
               'agy-<id>',
               '`plugin` surface + `plugin/sidecars/<id>/` (`sidecar.json`, `launch.mjs`, `server.mjs`, `ui/`) + `lib/shared.mjs`. `build:plugin` copies `antigravity-sidecar-kit` into the bundle\'s `node_modules/`.',
-              '`npm run build:plugin` + `agy plugin install`',
+              '`npm install && npm run build:plugin && agy plugin install ./dist/plugin/agy-<id>`',
             ],
           ],
         },

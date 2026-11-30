@@ -34,7 +34,7 @@
 </script>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html } = window.AgyUI;
 

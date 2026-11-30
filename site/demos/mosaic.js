@@ -43,7 +43,7 @@
   gallery['preview-buttons'] = function mountPreviewButtons(elRoot, { AgyUI }) {
     if (!AgyUI) return;
     elRoot.appendChild(
-      AgyUI.html`<div class="docs-demo-row" style=${{ flexWrap: 'nowrap', gap: '6px' }}>
+      AgyUI.html`<div class="docs-demo-row" inert style=${{ flexWrap: 'nowrap', gap: '6px' }}>
         <button type="button" class="agy-btn agy-btn-primary agy-btn-xs">Deploy</button>
         <button type="button" class="agy-btn agy-btn-secondary agy-btn-xs">Inspect</button>
         <button type="button" class="agy-btn agy-btn-outline agy-btn-xs">Logs</button>
@@ -122,24 +122,24 @@
 
   gallery['preview-context-menu'] = function mountPreviewContextMenu(elRoot, { AgyUI }) {
     if (!AgyUI) return;
-    elRoot.appendChild(
-      AgyUI.el('div', {
-        className: 'docs-inline-specimen',
-        innerHTML: `<div class="agy-context-menu" role="menu" aria-label="Context menu preview">
-          <button type="button" class="agy-context-menu-item" role="menuitem"><span class="agy-tab-icon">${AgyUI.iconSvg('keep', 15)}</span><span class="agy-context-menu-label">Pin Tab</span><span class="agy-tab-icon agy-context-menu-check">${AgyUI.iconSvg('check', 14)}</span></button>
-          <div class="agy-context-menu-sep" role="separator"></div>
-          <button type="button" class="agy-context-menu-item danger" role="menuitem"><span class="agy-tab-icon">${AgyUI.iconSvg('delete', 15)}</span><span class="agy-context-menu-label">Stop Sidecar</span></button>
-        </div>`,
-      })
-    );
+    const wrap = AgyUI.el('div', {
+      className: 'docs-inline-specimen',
+      innerHTML: `<div class="agy-context-menu" role="menu" aria-label="Context menu preview">
+        <button type="button" class="agy-context-menu-item" role="menuitem"><span class="agy-tab-icon">${AgyUI.iconSvg('keep', 15)}</span><span class="agy-context-menu-label">Pin Tab</span><span class="agy-tab-icon agy-context-menu-check">${AgyUI.iconSvg('check', 14)}</span></button>
+        <div class="agy-context-menu-sep" role="separator"></div>
+        <button type="button" class="agy-context-menu-item danger" role="menuitem"><span class="agy-tab-icon">${AgyUI.iconSvg('delete', 15)}</span><span class="agy-context-menu-label">Stop Sidecar</span></button>
+      </div>`,
+    });
+    wrap.setAttribute('inert', '');
+    elRoot.appendChild(wrap);
   };
 
   gallery['preview-toast'] = function mountPreviewToast(elRoot, { AgyUI }) {
     if (!AgyUI) return;
     elRoot.appendChild(
       AgyUI.html`<div class="docs-inline-specimen">
-        <div class="agy-toast visible">
-          <div class="agy-toast-content">
+        <div class="agy-toast">
+          <div class="agy-toast-text">
             <div class="agy-toast-title">Snapshot exported</div>
           </div>
         </div>
@@ -150,7 +150,7 @@
   gallery['preview-modal'] = function mountPreviewModal(elRoot, { AgyUI }) {
     if (!AgyUI) return;
     elRoot.appendChild(
-      AgyUI.html`<div class="agy-modal agy-download-modal" style=${{ margin: '0' }}>
+      AgyUI.html`<div class="agy-modal agy-download-modal" inert style=${{ margin: '0' }}>
         <div class="agy-modal-header">
           <div class="agy-modal-title">Export Session</div>
         </div>
@@ -176,7 +176,7 @@
     const frame = AgyUI.el('div', {
       style: { width: '100%', border: '1px solid var(--agy-rule)', borderRadius: '8px', overflow: 'hidden' },
     });
-    const toolbar = AgyUI.html`<div class="agy-toolbar">
+    const toolbar = AgyUI.html`<div class="agy-toolbar" inert>
       <span class="agy-badge running"><span class="agy-badge-dot"></span>Connected</span>
       <button type="button" class="agy-btn agy-btn-xs agy-btn-secondary">Clear</button>
     </div>`;
@@ -184,6 +184,11 @@
     const left = AgyUI.el('div', { style: { width: '45%', background: 'var(--agy-card)' } });
     const right = AgyUI.el('div', { style: { flex: '1', background: 'var(--agy-sunken)' } });
     const sash = AgyUI.el('agy-split-sash', { direction: 'horizontal', 'aria-label': 'Resize preview panes' });
+    sash.addEventListener('split-resize', (ev) => {
+      if (typeof ev?.detail?.ratio === 'number') {
+        left.style.width = `${Math.round(ev.detail.ratio * 100)}%`;
+      }
+    });
     panes.appendChild(left);
     panes.appendChild(sash);
     panes.appendChild(right);

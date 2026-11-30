@@ -43,13 +43,32 @@ function buildMaskedClientFrame(payload, opcode = 0x01, maskKey = [0x37, 0xfa, 0
 }
 
 describe('antigravity-sidecar-kit/binary-stream', () => {
-  it('decodeWsFrames accepts 64-bit-length frames when maxFrameBytes is Infinity and still enforces finite limits', () => {
+  it('decodeWsFrames accepts 64-bit-length frames when maxFrameBytes is Infinity, enforces finite limits, and rejects NaN/negative/illegal >=2^53 lengths (P1-1)', async () => {
+    const { createConnectFrameAccumulator } = await import('../lib/binary-stream.mjs');
     const big = Buffer.alloc(70_000, 0x5a);
     const frame = buildMaskedClientFrame(big, 0x02);
     const decoded = decodeWsFrames(frame, { maxFrameBytes: Infinity });
     assert.equal(decoded.frames.length, 1);
     assert.deepEqual(decoded.frames[0].payload, big);
     assert.throws(() => decodeWsFrames(frame, { maxFrameBytes: 65_536 }), RangeError);
+
+    // Invalid maxFrameBytes (NaN, negative, non-number) must throw RangeError across all decoders & routes
+    for (const badLimit of [Number.NaN, -1, -Infinity, '1024']) {
+      assert.throws(() => decodeWsFrames(frame, { maxFrameBytes: badLimit }), RangeError);
+      assert.throws(() => parseConnectFrames(Buffer.alloc(0), { maxFrameBytes: badLimit }), RangeError);
+      assert.throws(() => createConnectFrameAccumulator({ maxFrameBytes: badLimit }), RangeError);
+      const dummySrv = http.createServer();
+      assert.throws(() => attachWebSocketRoute(dummySrv, '/ws', { maxFrameBytes: badLimit }), RangeError);
+    }
+
+    // Even when maxFrameBytes is Infinity, RFC 6455 MSB=1 and > MAX_SAFE_INTEGER 64-bit lengths must throw RangeError
+    for (const illegalBigLen of [0xffffffffffffffffn, 0x8000000000000000n, BigInt(Number.MAX_SAFE_INTEGER) + 1n]) {
+      const hdr = Buffer.alloc(14);
+      hdr[0] = 0x82;
+      hdr[1] = 0x80 | 127;
+      hdr.writeBigUInt64BE(illegalBigLen, 2);
+      assert.throws(() => decodeWsFrames(hdr, { maxFrameBytes: Infinity }), RangeError);
+    }
   });
 
   it('re-exports encodeConnectFrame and parseConnectFrames from lib/rpc.mjs', () => {

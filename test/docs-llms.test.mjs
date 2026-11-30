@@ -38,13 +38,18 @@ describe('llms.txt / llms-full.txt rendering', () => {
     assert.match(full, /File: `ui\/index\.html`\n```html/);
   });
 
-  it('points component pages at window.AgyUI, not a Node ./ui import', () => {
+  it('points component pages at window.AgyUI and shell page at window.AgyShell', () => {
     const tabs = full.slice(full.indexOf('URL: https://example.test/kit/components/tabs/'));
     const header = tabs.slice(0, tabs.indexOf('\n\n'));
     assert.match(header, /Browser API: `window\.AgyUI` .*modules: tabs, tab-drag(, [a-z-]+)*\)/);
     assert.doesNotMatch(header, /Subpaths:/);
     assert.match(tabs, /- Browser globals: window\.AgyUI\.\{[^}]*reconcileTabStrip/);
     assert.match(full, /CLI: `npx antigravity-sidecar-kit` \(bin entry point, not an import subpath\)/);
+    const shell = full.slice(full.indexOf('URL: https://example.test/kit/sdk/shell/'));
+    const shellHeader = shell.slice(0, shell.indexOf('\n\n'));
+    assert.match(shellHeader, /Browser API: `window\.AgyShell` \(loaded by `<script src="\/shell\.js">`\)/);
+    const shellHtml = readFileSync(join(outDir, 'sdk/shell/index.html'), 'utf8');
+    assert.match(shellHtml, />window\.AgyShell</);
   });
 
   it('emits Exports lines from coveredExports for every covered subpath', () => {
@@ -56,7 +61,7 @@ describe('llms.txt / llms-full.txt rendering', () => {
     }
   });
 
-  it('renders table headings and warning callouts distinctly', () => {
+  it('renders table headings, CommonMark callouts (with and without titles), backticked code cells, and clean attributes', () => {
     const { llmsFullTxt } = renderLlmsFiles(
       [
         {
@@ -69,7 +74,8 @@ describe('llms.txt / llms-full.txt rendering', () => {
               blocks: [
                 { type: 'callout', variant: 'warn', title: 'Careful', text: 'body' },
                 { type: 'callout', title: 'FYI', text: 'body' },
-                { type: 'table', heading: 'Comparison', columns: ['a'], rows: [['1']] },
+                { type: 'callout', text: 'untitled body' },
+                { type: 'table', heading: 'Comparison', columns: ['Symbol', 'Type'], rows: [['sash', '<agy-split-sash> | null']] },
               ],
             },
           ],
@@ -77,9 +83,25 @@ describe('llms.txt / llms-full.txt rendering', () => {
       ],
       'https://example.test'
     );
-    assert.match(llmsFullTxt, /> \*\*Warning: Careful\*\* body/);
-    assert.match(llmsFullTxt, /> \*\*Note: FYI\*\* body/);
-    assert.match(llmsFullTxt, /### Comparison\n\n\| a \|/);
+    assert.match(llmsFullTxt, /> \*\*Warning: Careful:\*\* body/);
+    assert.match(llmsFullTxt, /> \*\*Note: FYI:\*\* body/);
+    assert.match(llmsFullTxt, /> \*\*Note:\*\* untitled body/);
+    assert.match(llmsFullTxt, /### Comparison\n\n\| Symbol \| Type \|\n\| --- \| --- \|\n\| `sash` \| `<agy-split-sash> \\\| null` \|/);
+    assert.doesNotMatch(full, /> \*\*[^*\n]*\s\*\*/, 'no trailing space before closing ** in any callout');
+
+    // SDK overview table links all 18 library subpaths (including ./manifest-validator) and resolves URLs in llms-full.txt
+    const sdkOverviewHtml = readFileSync(join(outDir, 'sdk/overview/index.html'), 'utf8');
+    assert.match(sdkOverviewHtml, /href="\.\.\/server\/index\.html"[^>]*><code[^>]*>\.\/server<\/code><\/a>/);
+    assert.match(sdkOverviewHtml, /href="\.\.\/validator\/index\.html"[^>]*><code[^>]*>\.\/manifest-validator<\/code><\/a>/);
+    assert.match(full, /\[`\.\/server`\]\(https:\/\/example\.test\/kit\/sdk\/server\/\)/);
+
+    // No raw markdown backticks in <meta name="description"> or role="tablist" aria-label across rendered HTML
+    for (const page of PAGES) {
+      const rel = page.route === '/' ? 'index.html' : `${page.route.replace(/^\/+|\/+$/g, '')}/index.html`;
+      const html = readFileSync(join(outDir, rel), 'utf8');
+      assert.doesNotMatch(html, /<meta name="description" content="[^"]*`/, `raw backtick in meta description on ${page.route}`);
+      assert.doesNotMatch(html, /role="tablist" aria-label="[^"]*`/, `raw backtick in tablist aria-label on ${page.route}`);
+    }
   });
 
   it('links ui module badges to the module-selection section', () => {

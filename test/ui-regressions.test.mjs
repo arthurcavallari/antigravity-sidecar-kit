@@ -59,22 +59,49 @@ describe('ui regressions (linkedom)', () => {
     strip.dispatchEvent(wheel);
     assert.equal(strip.scrollLeft, 30, 'one wheel listener after re-insert, not two');
     assert.equal(typeof ui.setupStripScroll, 'function');
+
+    // Empty <agy-tab-strip> connected first, then populated via .tabs and .options (P1-3)
+    const lateStrip = doc.createElement('agy-tab-strip');
+    doc.body.appendChild(lateStrip);
+    assert.equal(Boolean(lateStrip._scrollBound), false, 'unbound while empty');
+    lateStrip.tabs = [
+      { id: 'one', label: 'One', active: true },
+      { id: 'two', label: 'Two' },
+    ];
+    assert.equal(lateStrip._scrollBound, true, 'setting .tabs after connect binds scroll handlers');
+    lateStrip.scrollLeft = 0;
+    const lateWheel = new win.Event('wheel', { cancelable: true });
+    lateWheel.deltaY = 24;
+    lateWheel.deltaX = 0;
+    lateStrip.dispatchEvent(lateWheel);
+    assert.equal(lateStrip.scrollLeft, 24, 'wheel scrolling works when .tabs is set after connect');
+
+    const overflowBtn = doc.createElement('button');
+    const popoverEl = doc.createElement('div');
+    doc.body.appendChild(overflowBtn);
+    doc.body.appendChild(popoverEl);
+    lateStrip.options = { overflowBtn, popoverEl };
+    assert.equal(overflowBtn._overflowBound, true, 'setting .options after .tabs binds overflowBtn');
+    overflowBtn.click();
+    assert.equal(popoverEl.querySelectorAll('.agy-tab-overflow-item').length, 2, 'overflow popover renders tabs');
   });
 
-  it('context menu Enter/Space only activates an item when focus is inside the menu', () => {
+  it('context menu navigation and activation keys only fire when focus is inside the menu, while Escape still closes globally (P2-1)', () => {
     const { win, doc, ui } = createDomEnv();
     const clicked = [];
     const outside = doc.createElement('input');
     doc.body.appendChild(outside);
     const menu = ui.openContextMenu({ clientX: 10, clientY: 10, target: outside }, [
       { id: 'one', label: 'One', onClick: () => clicked.push('one') },
+      { id: 'two', label: 'Two', onClick: () => clicked.push('two') },
     ]);
     let active = outside;
     Object.defineProperty(doc, 'activeElement', { configurable: true, get: () => active });
 
-    for (const key of ['Enter', ' ']) {
+    for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp', 'Home', 'End']) {
       const ev = new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       doc.dispatchEvent(ev);
+      assert.equal(ev.defaultPrevented, false, `${JSON.stringify(key)} outside the menu does not preventDefault`);
       assert.equal(ev._agyMenuKeyHandled, undefined, `${JSON.stringify(key)} outside the menu is left alone`);
     }
     assert.deepEqual(clicked, []);
@@ -83,6 +110,15 @@ describe('ui regressions (linkedom)', () => {
     active = menu.querySelector('[data-menu-id="one"]');
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     assert.deepEqual(clicked, ['one']);
+
+    // Reopen and verify Escape still dismisses globally even when focus is on outside input
+    const menu2 = ui.openContextMenu({ clientX: 10, clientY: 10, target: outside }, [
+      { id: 'one', label: 'One', onClick: () => {} },
+    ]);
+    active = outside;
+    assert.ok(doc.body.contains(menu2));
+    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(doc.body.contains(menu2), false, 'Escape closes open context menu even when focus is outside');
   });
 
   it('toggle-group radios carry aria-checked only, with no aria-selected', () => {

@@ -5,7 +5,7 @@ export default {
   title: 'Context Menu',
   description:
     'Opens a floating menu (`openContextMenu`, `closeContextMenu`) at the pointer or below an anchor element, with icons, checkmarks, separators, danger items and arrow-key navigation.',
-  uiModules: ['overlays', 'tabs'],
+  uiModules: ['overlays', 'tabs', 'controls'],
   subpaths: ['./ui'],
   coveredBrowserGlobals: {
     AgyUI: ['openContextMenu', 'closeContextMenu'],
@@ -53,7 +53,7 @@ actionsBtn.addEventListener('click', (event) => {
     },
   ],
   a11y: [
-    'Keys: `ArrowDown`/`ArrowUp` (wrap), `Home`, `End`, `Enter`/`Space` (activate the focused item), `Escape` (close and refocus the element that had focus when the menu opened). `Enter` and `Space` only activate an item while focus is inside the open menu; pressed elsewhere, they are left to the focused control.',
+    'Keys: `ArrowDown`/`ArrowUp` (wrap), `Home`, `End`, `Enter`/`Space` (activate the focused item), `Escape` (close and refocus the element that had focus when the menu opened). Navigation and activation keys only run while focus is inside the open menu; pressed elsewhere, they are left to the focused control.',
     'Activating an item does not restore focus, so move focus yourself in `onClick` if needed. `Tab` is not trapped and does not close the menu. A pointerdown outside the menu closes it.',
     '`checked` is visual only: items keep `role="menuitem"` and have no `aria-checked` or `menuitemcheckbox` role.',
   ],

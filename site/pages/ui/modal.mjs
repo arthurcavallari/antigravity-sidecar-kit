@@ -35,7 +35,7 @@ export default {
     <div class="agy-modal-actions">
       <button type="button" class="agy-btn agy-btn-secondary">Close</button>
       <button type="button" class="agy-btn agy-btn-secondary">Copy text</button>
-      <a class="agy-btn agy-btn-primary agy-download-link" download="trajectory-summary.md">Download trajectory-summary.md</a>
+      <a class="agy-btn agy-btn-primary agy-download-link" href="blob:..." download="trajectory-summary.md">Download trajectory-summary.md</a>
     </div>
   </div>
 </div>`,

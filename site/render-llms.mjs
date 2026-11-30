@@ -10,11 +10,46 @@ function joinSiteUrl(siteUrl, route) {
   return `${cleanBase}${cleanRoute}`;
 }
 
-function renderMarkdownTable(columns, rows) {
+function wrapCodeSpan(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s || s === '—' || s.startsWith('`') || s.startsWith('[')) return s;
+  const fence = s.includes('`') ? '``' : '`';
+  const pad = s.startsWith('`') || s.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${s}${pad}${fence}`;
+}
+
+function isRawCodeColumn(colLabel, idx) {
+  const colLow = String(colLabel || '').toLowerCase();
+  if (idx === 0) return colLow !== 'need';
+  if (idx === 1) {
+    return (
+      colLow.includes('type') ||
+      colLow.includes('signature') ||
+      colLow.includes('element') ||
+      colLow.includes('flag') ||
+      colLow.includes('example')
+    );
+  }
+  if (idx === 2) {
+    return colLow.includes('default') || colLow.includes('return') || colLow.includes('exit');
+  }
+  return false;
+}
+
+function renderMarkdownTable(columns, rows, siteUrl = '') {
   const header = `| ${columns.join(' | ')} |`;
   const divider = `| ${columns.map(() => '---').join(' | ')} |`;
   const body = rows.map((row) => {
-    const cells = columns.map((_, idx) => String(row[idx] ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' '));
+    const cells = columns.map((col, idx) => {
+      let cell = String(row[idx] ?? '').replace(/\n/g, ' ');
+      if (siteUrl) {
+        cell = cell.replace(/\]\(\.\.\/([^)#]+)\/index\.html(#[^)]+)?\)/g, (_, slug, hash = '') => {
+          return `](${joinSiteUrl(siteUrl, `/sdk/${slug}/`)}${hash})`;
+        });
+      }
+      if (isRawCodeColumn(col, idx)) cell = wrapCodeSpan(cell);
+      return cell.replace(/(?<!\\)\|/g, '\\|');
+    });
     return `| ${cells.join(' | ')} |`;
   });
   return [header, divider, ...body].join('\n');
@@ -49,6 +84,7 @@ function renderPageMarkdown(page, siteUrl) {
     lines.push(`Subpaths: ${ep.imports.map((s) => `\`antigravity-sidecar-kit${s === '.' ? '' : s.slice(1)}\``).join(', ')}`);
   }
   if (ep.cli) lines.push('CLI: `npx antigravity-sidecar-kit` (bin entry point, not an import subpath)');
+  if (ep.browserShell) lines.push('Browser API: `window.AgyShell` (loaded by `<script src="/shell.js">`)');
   if (ep.browserUi) {
     lines.push(
       `Browser API: \`window.AgyUI\` (loaded by \`<script src="/ui.js">\`; server must include modules: ${ep.modules.join(', ')})`
@@ -85,7 +121,8 @@ function renderPageMarkdown(page, siteUrl) {
         lines.push('');
       } else if (block.type === 'callout') {
         const tag = block.variant === 'warn' || block.variant === 'err' ? 'Warning' : 'Note';
-        lines.push(`> **${tag}: ${block.title || ''}** ${block.text}`);
+        const heading = block.title ? `${tag}: ${block.title}` : tag;
+        lines.push(`> **${heading}:** ${block.text}`);
         lines.push('');
       } else if (block.type === 'list') {
         for (const item of block.items || []) {
@@ -100,7 +137,7 @@ function renderPageMarkdown(page, siteUrl) {
         lines.push('');
       } else if (block.type === 'table') {
         if (block.heading) lines.push(`### ${block.heading}`, '');
-        lines.push(renderMarkdownTable(block.columns || [], block.rows || []));
+        lines.push(renderMarkdownTable(block.columns || [], block.rows || [], siteUrl));
         lines.push('');
       } else if (block.type === 'gallery') {
         for (const item of block.items || []) {
@@ -114,7 +151,7 @@ function renderPageMarkdown(page, siteUrl) {
   for (const tbl of page.apiTables || []) {
     lines.push(`## ${tbl.heading}`);
     lines.push('');
-    lines.push(renderMarkdownTable(tbl.columns || [], tbl.rows || []));
+    lines.push(renderMarkdownTable(tbl.columns || [], tbl.rows || [], siteUrl));
     lines.push('');
   }
 

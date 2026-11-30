@@ -34,7 +34,7 @@ export default {
 </div>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html, iconEl } = window.AgyUI;
 
@@ -74,7 +74,7 @@ const header = html\`
 </script>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html } = window.AgyUI;
 
@@ -99,7 +99,7 @@ const sash = html\`
       heading: 'Layout Classes & `<agy-split-sash>` API',
       columns: ['Symbol / Class', 'Signature / Attributes', 'Description'],
       rows: [
-        ['<agy-split-sash>', 'direction="vertical" (stacked, default) or "horizontal" (side-by-side), min-ratio (0.15), max-ratio (0.85)', 'Separator that reports the pointer or keyboard position as a 0 to 1 ratio of its parent (or `.containerEl`) width or height. Dispatches bubbling `split-resize` (`detail: { ratio }`) plus `split-resize-start` and `split-resize-end` (no detail). It does not resize panes; set sizes in your `split-resize` listener. Attributes are not observed but are re-read on every move or key press. Moving the element (remove, then re-insert) rebinds its listeners.'],
+        ['<agy-split-sash>', 'direction="vertical" (stacked, default) or "horizontal" (side-by-side), min-ratio (0.15), max-ratio (0.85)', 'Separator that reports the pointer or keyboard position as a 0 to 1 ratio of its parent (or `.containerEl`) width or height. Dispatches bubbling `split-resize` (`detail: { ratio }`) plus `split-resize-start` and `split-resize-end` (no detail). It does not resize panes; set sizes in your `split-resize` listener. `direction` is read on connect, while `min-ratio` and `max-ratio` are re-read on every move or key press. Moving the element (remove, then re-insert) rebinds its listeners.'],
         ['bindSplitResize', 'bindSplitResize(handleEl, { containerEl?, direction?, minRatio?, maxRatio?, stepPx?, onResizeStart?, onResize?, onResizeEnd? }) -> cleanup | null', 'Adds separator ARIA, pointer-capture drag, and arrow/Home/End keys to any element. `containerEl` may be an element or a function. During a drag, adds `body.resizing-split` (or `-h`), which turns off pointer events on all iframes. Re-binding the same handle cleans up the previous binding. Returns `null` without a handle.'],
         ['.agy-chrome-bar', '36px flex row', 'Top header bar with subtle bottom inset rule (`1px ButtonBorder` in Forced Colors Mode) and `28×28px` `.agy-icon-btn` sizing.'],
         ['.agy-chrome-actions', 'Flex action cluster', 'Non-shrinking icon-button group (2px gap). Sits at the right when a flexible `.agy-tab-strip` precedes it; otherwise add `margin-left: auto`.'],

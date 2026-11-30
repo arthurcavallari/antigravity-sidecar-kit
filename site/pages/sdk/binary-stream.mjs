@@ -32,7 +32,11 @@ export default {
           type: 'code',
           lang: 'js',
           label: 'ws-route.mjs',
-          code: `import { attachWebSocketRoute } from 'antigravity-sidecar-kit/binary-stream';
+          code: `import { createSidecarApp } from 'antigravity-sidecar-kit/server';
+import { attachWebSocketRoute } from 'antigravity-sidecar-kit/binary-stream';
+
+const app = createSidecarApp();
+const httpServer = await app.run();
 
 const route = attachWebSocketRoute(httpServer, '/ws/stream', {
   onConnection(client) {
@@ -57,9 +61,9 @@ const route = attachWebSocketRoute(httpServer, '/ws/stream', {
         ['parseConnectFrames', 'parseConnectFrames(buffer, { maxFrameBytes?, rawOnly? }?) -> { frames: { flags, data, raw }[], rest, remaining }', 'Parses every complete frame. `data` is JSON-parsed, else a UTF-8 string, else a `Buffer`; compressed frames (`flags & 0x01`) keep `data` as raw bytes. `rest` / `remaining` is a subarray view of the input (copy it before reusing the input buffer). Throws `RangeError` if a declared length exceeds `maxFrameBytes`.'],
         ['createConnectFrameAccumulator', 'createConnectFrameAccumulator({ maxFrameBytes?, rawOnly? }?) -> { push(chunk): Frame[], reset(), readonly remaining: Buffer }', 'Stateful stream accumulator handling split 5-byte headers and multi-chunk payloads. `push` returns the frames completed by `chunk` (`[]` if none) and throws `RangeError` on an oversized length header.'],
         ['encodeWsFrame', 'encodeWsFrame(payload, opcode = 0x01) -> Buffer', 'Frames server-to-client RFC 6455 WebSocket packets across 7-bit, 16-bit, and 64-bit payload lengths.'],
-        ['decodeWsFrames', 'decodeWsFrames(buffer, opts?) -> { frames, rest }', 'Unmasks client-to-server WebSocket frames and returns incomplete trailing `rest` bytes. A finite `maxFrameBytes` throws `RangeError` on a larger frame; `Infinity` disables the limit, including for frames over 64 KiB.'],
-        ['attachWebSocketRoute', 'attachWebSocketRoute(httpServer, path, { verifyToken? = true, maxFrameBytes?, onConnection?(client, req) }?) -> { close() }', 'Handles HTTP upgrades on `path`. Rejects a non-loopback `Origin` (403); when `ANTIGRAVITY_SIDECAR_UI_TOKEN` is set, requires `?token=` or `X-Sidecar-Token` to match (401). Browser clients must use `?token=` because WebSocket cannot send custom headers. Reassembles `0x00` continuation fragments. `client = { sendText, sendBinary, sendJson, close, onMessage(cb(data: string | Buffer, frame)), onClose(cb) }`. Pings are answered. A decode error (such as a frame over a finite `maxFrameBytes`) closes that connection. `close()` detaches the route only; it does not close open clients.'],
-        ['DEFAULT_MAX_FRAME_BYTES', '16777216 (16 MiB)', 'Default `maxFrameBytes` for every decoder. Pass a finite number to reject oversized frames with `RangeError`, or `Infinity` to remove the limit (works for Connect and WebSocket frames, including WebSocket frames over 64 KiB).'],
+        ['decodeWsFrames', 'decodeWsFrames(buffer, { maxFrameBytes? }?) -> { frames: { fin, opcode, payload }[], rest }', 'Unmasks client-to-server WebSocket frames and returns incomplete trailing `rest` bytes as a subarray view of `buffer`. Throws `RangeError` when `maxFrameBytes` is negative/`NaN`, when a frame exceeds a finite `maxFrameBytes`, or when a 64-bit length header exceeds RFC 6455 / `Number.MAX_SAFE_INTEGER` bounds; `Infinity` removes the configurable cap up to `Number.MAX_SAFE_INTEGER`.'],
+        ['attachWebSocketRoute', 'attachWebSocketRoute(httpServer, path, { verifyToken? = true, maxFrameBytes?, onConnection?(client, req) }?) -> { close() }', 'Handles HTTP upgrades on `path`. Rejects a non-loopback `Origin` (403); when `ANTIGRAVITY_SIDECAR_UI_TOKEN` is set, requires `?token=` or `X-Sidecar-Token` to match (401). Browser clients must use `?token=` because WebSocket cannot send custom headers. Reassembles `0x00` continuation fragments. `client = { sendText, sendBinary, sendJson, close, onMessage(cb(data: string | Buffer, frame)), onClose(cb) }`. Pings are answered. A decode error (such as a frame over `maxFrameBytes`) closes that connection. `close()` detaches the route only; it does not close open clients.'],
+        ['DEFAULT_MAX_FRAME_BYTES', '16777216 (16 MiB)', 'Default `maxFrameBytes` for every decoder. Pass a non-negative finite number to reject oversized frames with `RangeError` (negative or `NaN` values throw `RangeError`), or `Infinity` to remove the configurable limit up to `Number.MAX_SAFE_INTEGER`.'],
         ['WS_GUID', '"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"', 'RFC 6455 SHA-1 handshake GUID constant.'],
       ],
     },

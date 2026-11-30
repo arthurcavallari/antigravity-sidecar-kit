@@ -22,7 +22,7 @@ export default {
           label: 'HTML',
           lang: 'html',
           code: `<div class="agy-empty-state">
-  <svg class="agy-icon" width="24" height="24" aria-hidden="true">…</svg>
+  <!-- AgyUI.iconSvg('extension', 24) -->
   <span>No active sidecar trajectories in this workspace yet.</span>
   <button type="button" class="agy-btn agy-btn-primary agy-btn-xs">Start Sidecar</button>
 </div>`,

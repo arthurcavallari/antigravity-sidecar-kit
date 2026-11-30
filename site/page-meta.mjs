@@ -15,10 +15,12 @@ export const MODULES_TITLE = 'Include in setupSidecarServer({ uiModules })';
 export function pageEntryPoints(page) {
   const modules = page.uiModules || [];
   const subpaths = page.subpaths || [];
+  const browserShell = Boolean(page.coveredBrowserGlobals?.AgyShell?.length);
   return {
     modules,
     cli: subpaths.includes('./cli'),
     browserUi: modules.length > 0,
+    browserShell,
     imports: subpaths.filter((s) => s !== './cli' && !(modules.length > 0 && s === './ui')),
   };
 }
@@ -29,6 +31,7 @@ export function renderBadgesHtml(page, rootPrefix) {
   return [
     ...ep.imports.map((s) => badge('accent', `antigravity-sidecar-kit${s === '.' ? '' : s.slice(1)}`)),
     ep.cli ? badge('accent', 'CLI: npx antigravity-sidecar-kit') : '',
+    ep.browserShell ? badge('accent', 'window.AgyShell') : '',
     ep.browserUi ? badge('accent', 'window.AgyUI') : '',
     ...ep.modules.map(
       (m) =>

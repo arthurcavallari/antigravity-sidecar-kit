@@ -71,9 +71,13 @@
   outline-offset: 2px;
 }
 
-.docs-gallery-card:has(a.docs-card-link) :is(button, input, select, agy-switch, agy-tab, agy-toggle-group) {
+.docs-gallery-card:has(a.docs-card-link) :is(button, input, select, agy-switch, agy-tab, agy-toggle-group, agy-split-sash):not([inert], [inert] *) {
   position: relative;
   z-index: 1;
+}
+
+.docs-gallery-card [inert] {
+  pointer-events: none;
 }
 
 .docs-gallery-preview {

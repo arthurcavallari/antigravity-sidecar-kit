@@ -35,7 +35,7 @@ npm install antigravity-sidecar-kit`,
         },
         {
           type: 'p',
-          text: 'Hangar is the Antigravity package registry (`arthurcavallari/antigravity-hangar`). Each listing declares a capability tier: `TIER_1_TELEMETRY` (read-only UI), `TIER_2_LOCAL_TOOLING` (MCP servers, local tools) or `TIER_3_AGENT_CONTROL` (hooks, agent permissions, scheduling). `registry-entry` infers the tier from your manifests. Hangar also counts runtime dependencies other than `antigravity-sidecar-kit`; scaffolded projects score 0.',
+          text: 'Hangar is the Antigravity package registry (`arthurcavallari/antigravity-hangar`). Each listing declares a capability tier: `TIER_1_TELEMETRY` (read-only UI), `TIER_2_LOCAL_TOOLING` (MCP servers, local tools, standard hooks), or `TIER_3_AGENT_CONTROL` (`Stop`/`PostInvocation` hooks, `agents/`, `agent_permissions`, mutating `allowed_rpcs`, scheduling). `registry-entry` infers the tier from your manifests. Hangar also counts runtime dependencies other than `antigravity-sidecar-kit`; scaffolded projects score 0.',
         },
         {
           type: 'gallery',
@@ -61,7 +61,7 @@ npm install antigravity-sidecar-kit`,
       blocks: [
         {
           type: 'p',
-          text: 'Change the theme or turn on `High Contrast` in the top bar to restyle every preview below. Each component page has live demos with `Aux 340px` and `Sidebar 280px` width presets and copyable HTML / `AgyUI.html` snippets:',
+          text: 'Change the theme or turn on `High Contrast` in the top bar to restyle every preview below. Component pages include live demos (with `Aux 340px` and `Sidebar 280px` width simulation on pane-bound components) and copyable code snippets:',
         },
         {
           type: 'gallery',
@@ -119,7 +119,7 @@ npm install antigravity-sidecar-kit`,
               title: 'Context Menu',
               route: '/components/context-menu/',
               previewId: 'preview-context-menu',
-              desc: '`openContextMenu()` floating menu, clamped to the viewport, with icon, checked, disabled and danger items.',
+              desc: '`openContextMenu()` floating menu with icon, checked, disabled, separator and danger items.',
             },
             {
               title: 'Toast Notifications',

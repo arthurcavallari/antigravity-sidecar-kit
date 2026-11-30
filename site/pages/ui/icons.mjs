@@ -39,7 +39,7 @@ export default {
   title: 'Icons (`AgyUI.ICONS`)',
   description:
     'Render 31 Material Symbols icons embedded as SVG path data (no font or network request) with `iconSvg()` and `iconEl()`, and add your own with `registerIcons()`.',
-  uiModules: ['core'],
+  uiModules: ['core', 'surfaces'],
   subpaths: ['./ui'],
   coveredIcons: BUILT_IN_ICON_NAMES,
   coveredBrowserGlobals: {

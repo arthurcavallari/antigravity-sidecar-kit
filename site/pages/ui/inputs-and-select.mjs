@@ -19,7 +19,7 @@ export default {
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<div class="agy-search-box">
   <!-- AgyUI.iconSvg('search', 15, 'agy-search-icon') -->
@@ -31,7 +31,7 @@ export default {
 </select>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html, iconEl } = window.AgyUI;
 
@@ -54,7 +54,7 @@ const filterBar = html\`
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<div class="agy-form-field">
   <label class="agy-field-label" for="sc-id">Sidecar Identifier</label>
@@ -63,9 +63,9 @@ const filterBar = html\`
 </div>`,
         },
         {
-          label: 'JavaScript (AgyUI.*)',
+          label: 'AgyUI.renderField (HTML string)',
           lang: 'js',
-          code: `const fieldHtml = window.AgyUI.renderField({
+          code: `formEl.innerHTML = window.AgyUI.renderField({
   id: 'sidecar-id',
   label: 'Sidecar Identifier',
   placeholder: 'my-sidecar',

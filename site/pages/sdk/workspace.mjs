@@ -55,7 +55,7 @@ app.api('/api/workspace', async (data) => {
       columns: ['Symbol', 'Signature / Type', 'Description'],
       rows: [
         ['NEW_CONVERSATION_ID', '"_new"', 'Placeholder conversation ID passed by Antigravity for unsaved new-conversation panes.'],
-        ['normalizeWorkspacePath', 'normalizeWorkspacePath(uriOrPath, opts?) -> string', 'Normalizes percent-encoded Windows/POSIX/UNC `file://` URIs and filesystem paths to forward-slash canonical form.'],
+        ['normalizeWorkspacePath', 'normalizeWorkspacePath(uriOrPath, { lowercase? = false }?) -> string', 'Normalizes percent-encoded Windows/POSIX/UNC `file://` URIs and filesystem paths to forward-slash form (lowercasing a Windows drive letter, stripping trailing `/`, or lowercasing the entire path when `lowercase: true`).'],
         ['extractWorkspaceName', 'extractWorkspaceName(normalizedPath) -> string', 'Returns the last path segment of an already-normalized path, or `\'No Workspace\'` when the input is empty.'],
         ['matchesWorkspaceRule', 'matchesWorkspaceRule(workspacePath, patterns) -> boolean', 'Case-insensitive. True if any pattern equals `workspacePath` or one of its parent directories, or is a glob that matches it (`*` and `**` both match any characters including `/`; `?` matches one character). `\'*\'` matches everything. An empty list returns false.'],
         ['extractTrajectoryWorkspace', 'extractTrajectoryWorkspace(trajectorySummary) -> string', 'Extracts the primary normalized workspace path from a Language Server trajectory summary object.'],

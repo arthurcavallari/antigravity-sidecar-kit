@@ -17,7 +17,7 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: 'Checks `sidecar.json` (command/builtin, args, env, `restart_policy`, `ui_config.views`, `agent_permissions` with wildcard `access_grants` rejected, `sandbox` fields including `allowed_rpcs` with deprecated and unknown keys, duplicate `snake_case`/`camelCase` protojson keys, relative paths and `~/.gemini/{antigravity,config}` overlaps, and a missing entrypoint script), `hub-manifest.json`, `sidecars/*/sidecar.json` and `sidecars.json`, `mcp_config.json` / `.mcp.json` / `mcp.json`, `hooks.json` / `hooks/hooks.json`, `skills/*/SKILL.md` frontmatter and `rules/*.md{,c}`. `plugin.json` is read only for the plugin name.',
+          text: 'Pass the directory that holds `sidecar.json` or `plugin.json` (for scaffolded plugin repos, `<repo>/plugin` — unlike the CLI `lint` command, programmatic `lintPluginOrSidecar(targetDir)` does not read `package.json#agyPlugin.pluginDir`). Checks `sidecar.json` (command/builtin, args, env, `restart_policy`, `ui_config.views`, `agent_permissions` with wildcard `access_grants` rejected, `sandbox` fields including `allowed_rpcs` with deprecated and unknown keys, duplicate `snake_case`/`camelCase` protojson keys, relative paths and `~/.gemini/{antigravity,config}` overlaps, and a missing entrypoint script), `hub-manifest.json`, `sidecars/*/sidecar.json` and `sidecars.json`, `mcp_config.json` / `.mcp.json` / `mcp.json`, `hooks.json` / `hooks/hooks.json`, `skills/*/SKILL.md` frontmatter and `rules/*.md{,c}`. `plugin.json` is read only for the plugin name.',
         },
         {
           type: 'code',
@@ -25,7 +25,7 @@ export default {
           label: 'validate.mjs',
           code: `import { lintPluginOrSidecar } from 'antigravity-sidecar-kit/validator';
 
-const report = lintPluginOrSidecar('./my-plugin', { strict: true, fix: false });
+const report = lintPluginOrSidecar('./my-plugin/plugin', { strict: true, fix: false });
 if (!report.valid) {
   for (const d of [...report.errors, ...report.warnings]) {
     console.error(\`[\${d.severity}] \${d.ruleId} \${d.file}: \${d.message}\`);
@@ -42,7 +42,7 @@ if (!report.valid) {
       heading: 'Exports (`./validator` & `./manifest-validator`)',
       columns: ['Symbol', 'Signature', 'Description'],
       rows: [
-        ['lintPluginOrSidecar', 'lintPluginOrSidecar(targetDir, { fix? = false, strict? = false }?) -> { valid, errors: Diagnostic[], warnings: Diagnostic[], fixedCount }', '`Diagnostic = { ruleId, severity: "error" | "warn", file, message }`. `valid` is `errors.length === 0`, or with `strict` also `warnings.length === 0`. `fix: true` rewrites the offending files in place and counts each change in `fixedCount`.'],
+        ['lintPluginOrSidecar', 'lintPluginOrSidecar(targetDir, { fix? = false, strict? = false }?) -> { valid, errors: Diagnostic[], warnings: Diagnostic[], fixedCount }', 'Lints `targetDir` (the sidecar root or `<repo>/plugin` directory containing `plugin.json`). `Diagnostic = { ruleId, severity: "error" | "warn", file, message }`. `valid` is `errors.length === 0`, or with `strict` also `warnings.length === 0`. `fix: true` rewrites the offending files in place and counts each change in `fixedCount`.'],
         ['validateSidecarJson', 'validateSidecarJson(obj, { targetDir?, file? }?) -> { valid, errors, warnings }', 'Validates `sidecar.json` fields (`command` vs `builtin`, `restart_policy`, `ui_config.views`, `sandbox`, `agent_permissions`). Pass `targetDir` to also warn when the `args[0]` script is missing.'],
         ['validateHubManifest', 'validateHubManifest(obj, { packageVersion?, file? }?) -> { valid, errors, warnings }', 'Requires `version` (equal to `packageVersion` if passed), `id`, `name`, `tagline`, `author.name`, a non-empty `categories` array and a valid `capabilityTier`. Rejects `workspaceTriggers.files` entries that are `"*"`, absolute, or contain `..`.'],
       ],

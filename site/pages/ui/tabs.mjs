@@ -35,25 +35,31 @@ export default {
         {
           label: 'HTML / Custom Element',
           lang: 'html',
-          code: `<div id="tabs-host"></div>
+          code: `<agy-tab-strip id="main-tabs"></agy-tab-strip>
 <script type="module">
-  const strip = document.createElement('agy-tab-strip');
-  strip.options = {
-    addButton: { title: 'New Tab', onClick: () => openNewTab() },
-    onSelect: (id) => setActiveTab(id),
-    onClose: (id) => closeTab(id),
-  };
-  strip.tabs = [
+  const strip = document.getElementById('main-tabs');
+  let tabs = [
     { id: 'overview', label: 'Overview', icon: 'overview', active: true, isPinned: true },
     { id: 'network', label: 'Network Traffic', icon: 'globe', badgeText: '12', closable: true },
     { id: 'terminal', label: 'Sidecar Shell', icon: 'terminal', statusDot: 'running', closable: true },
   ];
-  // Connect after \`.tabs\` is set: scroll masks bind in connectedCallback.
-  document.getElementById('tabs-host').append(strip);
+  const render = () => { strip.tabs = [...tabs]; };
+  strip.options = {
+    addButton: {
+      title: 'New Tab',
+      onClick: () => {
+        tabs.push({ id: \`tab-\${Date.now()}\`, label: 'Untitled', closable: true });
+        render();
+      },
+    },
+    onSelect: (id) => { tabs.forEach((t) => { t.active = t.id === id; }); render(); },
+    onClose: (id) => { tabs = tabs.filter((t) => t.id !== id); render(); },
+  };
+  render();
 </script>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html } = window.AgyUI;
 
@@ -74,7 +80,7 @@ const stripEl = html\`
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<div id="sub-tabs" class="agy-tab-strip agy-tab-strip-sub" role="tablist"></div>`,
         },
@@ -96,7 +102,7 @@ const stripEl = html\`
       defaultWidth: 'aux',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<div class="agy-chrome-bar">
   <div id="strip" class="agy-tab-strip"></div>
@@ -133,7 +139,7 @@ setupStripScroll(stripEl, {
       defaultWidth: 'full',
       snippets: [
         {
-          label: 'HTML / Custom Element',
+          label: 'HTML',
           lang: 'html',
           code: `<!-- Requires uiModules: ['tabs', 'tab-drag'] -->
 <div id="drag-strip" class="agy-tab-strip"></div>`,
@@ -141,7 +147,9 @@ setupStripScroll(stripEl, {
         {
           label: 'JavaScript (AgyUI.*)',
           lang: 'js',
-          code: `window.AgyUI.bindTabDragController(dragStripEl, {
+          code: `const { bindTabDragController, reconcileTabStrip } = window.AgyUI;
+
+bindTabDragController(dragStripEl, {
   onReorder: (orderedIds) => {
     tabs = orderedIds.map((id) => tabs.find((t) => t.id === id));
     reconcileTabStrip(dragStripEl, tabs, stripOpts); // the controller does not move DOM nodes
@@ -158,7 +166,7 @@ setupStripScroll(stripEl, {
       heading: 'Custom Elements & `window.AgyUI` Tab Strip API',
       columns: ['Symbol', 'Signature / Element', 'Description'],
       rows: [
-        ['<agy-tab-strip>', '.tabs, .closedTabs, .options', 'Sets `role="tablist"`. Assigning `.tabs` or `.options` re-runs `reconcileTabStrip(this, tabs, options)`. `.closedTabs` feeds the overflow menu\'s "Hidden Tabs" section. Scroll masks, wheel scrolling, and the overflow popover (`options.overflowBtn`, `options.popoverEl`) are wired once, in `connectedCallback`, and only if `.tabs` is non-empty at that moment, so set `.tabs` before inserting the element. Moving the element (remove, then re-insert) rebinds them.'],
+        ['<agy-tab-strip>', '.tabs, .closedTabs, .options', 'Sets `role="tablist"`. Assigning `.tabs` or `.options` re-runs `reconcileTabStrip(this, tabs, options)`. `.closedTabs` feeds the overflow menu\'s "Hidden Tabs" section. Scroll masks, wheel scrolling, and the overflow popover (`options.overflowBtn`, `options.popoverEl`) bind once the element is connected and `.tabs` is non-empty, and rebind if the element is removed and re-inserted.'],
         ['<agy-tab>', '.tab, .options, .startRename(opts?)', 'Standalone tab pill that you place yourself; `<agy-tab-strip>` does not render it. It has no observed attributes and renders nothing until `.tab` is set, then replaces all existing children. `.options` assignments merge into the previous value. Dispatches the events listed below.'],
         ['reconcileTabStrip', 'reconcileTabStrip(stripEl, items = [], opts = {})', 'Keyed in-place DOM reconciler. Sets `role="tablist"` if absent, reuses existing pill nodes, and removes pills whose ids are gone. Accepts the descriptor keys and options tables below.'],
         ['createTabPill', 'createTabPill(item, opts)', 'Returns a new `<button type="button" class="agy-tab" role="tab">` with icon, label, badge, pin, and close slots, built from a tab descriptor. Calls `opts.bindDrag(btn, item)` if provided.'],

@@ -15,19 +15,25 @@ describe('Task 3: Navigation, Controls & Layout component pages and live demos',
     try {
       buildDocsSite({ outDir });
       const routes = [
-        ['components/tabs/index.html', '/components/tabs/'],
-        ['components/toggle-group/index.html', '/components/toggle-group/'],
-        ['components/buttons/index.html', '/components/buttons/'],
-        ['components/switch/index.html', '/components/switch/'],
-        ['components/inputs/index.html', '/components/inputs/'],
-        ['components/layout/index.html', '/components/layout/'],
+        ['components/tabs/index.html', '/components/tabs/', true],
+        ['components/toggle-group/index.html', '/components/toggle-group/', true],
+        ['components/buttons/index.html', '/components/buttons/', false],
+        ['components/switch/index.html', '/components/switch/', true],
+        ['components/inputs/index.html', '/components/inputs/', false],
+        ['components/layout/index.html', '/components/layout/', true],
       ];
-      for (const [relFile, route] of routes) {
+      for (const [relFile, route, hasCustomElement] of routes) {
         const page = PAGES.find((p) => p.route === route);
         assert.ok(page, `PAGES includes ${route}`);
         const html = readFileSync(join(outDir, relFile), 'utf8');
-        assert.match(html, /HTML \/ Custom Element/);
-        assert.match(html, /AgyUI\.html \(JSX\)/);
+        if (hasCustomElement) {
+          assert.match(html, />HTML \/ Custom Element</);
+        } else {
+          assert.match(html, />HTML</);
+          assert.doesNotMatch(html, /HTML \/ Custom Element/);
+        }
+        assert.match(html, />AgyUI\.html</);
+        assert.doesNotMatch(html, /AgyUI\.html \(JSX\)/);
       }
 
       const coveredEls = PAGES.flatMap((p) => p.coveredElements || []);

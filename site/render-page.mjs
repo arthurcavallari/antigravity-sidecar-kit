@@ -103,7 +103,7 @@ const BODY_ONYX_BOOTSTRAP_JS = `(function(){
 
 export function renderPageHtml(page, ctx = {}) {
   const allPages = ctx.pages || [page];
-  const version = ctx.version || '1.9.0';
+  const version = ctx.version || '1.10.1';
   const repoUrl = ctx.repoUrl || 'https://github.com/arthurcavallari/antigravity-sidecar-kit';
   const rootPrefix = computeRootPrefix(page.route);
   const seenSlugs = new Map();
@@ -223,7 +223,7 @@ export function renderPageHtml(page, ctx = {}) {
   <meta name="text-scale" content="scale">
   <meta name="color-scheme" content="light dark">
   <title>${escHtml(stripBackticks(page.title))} — Antigravity Sidecar Kit</title>
-  <meta name="description" content="${escHtml(page.description || '')}">
+  <meta name="description" content="${escHtml(stripBackticks(page.description || ''))}">
   <script src="${rootPrefix}assets/themes.js"></script>
   <script>${HEAD_BOOTSTRAP_JS}</script>
   <link rel="stylesheet" href="${rootPrefix}assets/shell.css">

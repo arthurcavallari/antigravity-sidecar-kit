@@ -27,7 +27,7 @@ export default {
 <agy-switch disabled title="Unavailable"></agy-switch>`,
         },
         {
-          label: 'AgyUI.html (JSX)',
+          label: 'AgyUI.html',
           lang: 'js',
           code: `const { html } = window.AgyUI;
 
@@ -57,8 +57,8 @@ const toggleRow = html\`
         ['disabled', 'boolean', 'false', 'Attribute and property that block pointer and keyboard toggling. The literal value `"false"` counts as off.'],
         ['size', '"md" | "sm"', '"md"', '`"md"` renders `44×24px`; `"sm"` renders `28×16px` for compact card headers.'],
         ['title', 'string', '—', 'Copied to the inner `<button>`.'],
-        ['renderSwitch', 'renderSwitch({ on, size, disabled, title, attrs })', 'string', 'Returns a static `<button type="button" role="switch" class="agy-switch[ sm][ on]">` string with no event handling. Wire `click` yourself and call `syncSwitchState`. `attrs` is inserted verbatim; never pass user input.'],
-        ['syncSwitchState', 'syncSwitchState(el, checked, disabled?)', 'void', 'Sets `.on`/`aria-checked` on a `[role="switch"]` button, or `.checked` on an `<agy-switch>`. Updates `disabled` only when the argument is passed. Does not dispatch `change`.'],
+        ['renderSwitch', 'renderSwitch({ on, size, disabled, title, attrs }) -> string', '—', 'Returns a static `<button type="button" role="switch" class="agy-switch[ sm][ on]">` string with no event handling. Wire `click` yourself and call `syncSwitchState`. `attrs` is inserted verbatim; never pass user input.'],
+        ['syncSwitchState', 'syncSwitchState(el, checked, disabled?) -> void', '—', 'Sets `.on`/`aria-checked` on a `[role="switch"]` button, or `.checked` on an `<agy-switch>`. Updates `disabled` only when the argument is passed. Does not dispatch `change`.'],
       ],
     },
   ],

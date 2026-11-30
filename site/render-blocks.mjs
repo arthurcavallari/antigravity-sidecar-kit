@@ -20,10 +20,10 @@ export function stripBackticks(rawText) {
   return String(rawText ?? '').replace(/`([^`]+)`/g, '$1');
 }
 
-export function formatInlineText(rawText) {
+function formatCodeSpans(rawText) {
   const src = String(rawText ?? '');
-  const parts = src.split(/(`[^`]+`)/g);
-  return parts
+  return src
+    .split(/(`[^`]+`)/g)
     .map((part) => {
       if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
         return `<code class="docs-inline-code">${escHtml(part.slice(1, -1))}</code>`;
@@ -31,6 +31,25 @@ export function formatInlineText(rawText) {
       return escHtml(part);
     })
     .join('');
+}
+
+export function formatInlineText(rawText) {
+  const src = String(rawText ?? '');
+  const out = [];
+  const tokenRe = /(`[^`]+`|\[((?:`[^`]+`|[^\]])+)\]\(((?:https?:\/\/|\.\.?\/|#)[^)\s]+)\))/g;
+  let last = 0;
+  let m;
+  while ((m = tokenRe.exec(src)) !== null) {
+    if (m.index > last) out.push(escHtml(src.slice(last, m.index)));
+    if (m[0].startsWith('`')) {
+      out.push(`<code class="docs-inline-code">${escHtml(m[0].slice(1, -1))}</code>`);
+    } else {
+      out.push(`<a class="docs-inline-link" href="${escHtml(m[3])}">${formatCodeSpans(m[2])}</a>`);
+    }
+    last = m.index + m[0].length;
+  }
+  if (last < src.length) out.push(escHtml(src.slice(last)));
+  return out.join('');
 }
 
 function renderCodeBlock(code, lang = 'js', label = '') {
@@ -118,7 +137,7 @@ export function renderDemoCard(demo, headingId) {
     ? [
         '  <div class="docs-demo-code" data-snippet-group>',
         '    <div class="docs-demo-code-bar">',
-        `      <div class="agy-tab-strip agy-tab-strip-sub" role="tablist" aria-label="${escHtml(demo.heading)} code">${snippetTabs}</div>`,
+        `      <div class="agy-tab-strip agy-tab-strip-sub" role="tablist" aria-label="${escHtml(stripBackticks(demo.heading))} code">${snippetTabs}</div>`,
         '      <div class="docs-demo-code-actions">',
         `        <button type="button" class="agy-btn agy-btn-xs agy-btn-secondary" data-snippet-copy data-raw-code="${firstRaw}">Copy</button>`,
         '      </div>',
@@ -168,9 +187,19 @@ export function renderResponsiveTable(table, headingId) {
           const val = String(row[idx] ?? '');
           const colLow = String(colLabel || '').toLowerCase();
           if (idx === 0) {
+            if (colLow === 'need' || val.includes('`') || val.includes('](')) {
+              return `<th scope="row">${formatInlineText(val)}</th>`;
+            }
             return `<th scope="row"><code class="docs-api-name">${escHtml(val)}</code></th>`;
           }
-          if (idx === 1 && (colLow.includes('type') || colLow.includes('signature') || colLow.includes('element') || colLow.includes('flag'))) {
+          if (
+            idx === 1 &&
+            (colLow.includes('type') ||
+              colLow.includes('signature') ||
+              colLow.includes('element') ||
+              colLow.includes('flag') ||
+              colLow.includes('example'))
+          ) {
             return `<td><code class="docs-api-sig">${escHtml(val)}</code></td>`;
           }
           if (idx === 2 && (colLow.includes('default') || colLow.includes('return') || colLow.includes('exit'))) {
