@@ -308,7 +308,8 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
 
     const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
     assert.ok(readme.split(/\r?\n/).length <= 240);
-    assert.ok(readme.includes('https://arthurcavallari.github.io/antigravity-sidecar-kit/'));
+    const readmeUrls = Array.from(readme.matchAll(/\]\((https:\/\/[^)]+)\)/g), (m) => m[1]);
+    assert.ok(readmeUrls.includes('https://arthurcavallari.github.io/antigravity-sidecar-kit/'));
     assert.match(readme, /Snow/);
     assert.match(readme, /Eevee/);
     assert.match(readme, /Merlin/);

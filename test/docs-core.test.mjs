@@ -188,7 +188,8 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
 
       const llms = readFileSync(join(outDir, 'llms.txt'), 'utf8');
       const llmsFull = readFileSync(join(outDir, 'llms-full.txt'), 'utf8');
-      assert.ok(llms.includes('https://arthurcavallari.github.io/antigravity-sidecar-kit/components/tabs/'));
+      const llmsUrls = Array.from(llms.matchAll(/\]\((https:\/\/[^)]+)\)/g), (m) => m[1]);
+      assert.ok(llmsUrls.includes('https://arthurcavallari.github.io/antigravity-sidecar-kit/components/tabs/'));
       assert.match(llmsFull, /Tabs & Tab Strip/);
       assert.ok(existsSync(join(outDir, 'assets', 'themes.js')));
       const themesCtx = { window: {} };
