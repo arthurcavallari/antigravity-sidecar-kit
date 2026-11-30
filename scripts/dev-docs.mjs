@@ -89,10 +89,30 @@ function listenWithFallback(server, requestedPort) {
   });
 }
 
+function normalizeBasePath(raw = '') {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed || trimmed === '/') return '';
+  return `/${trimmed.replace(/^\/+|\/+$/g, '')}`;
+}
+
+function parseDevDocsArgs(argv = []) {
+  let basePath = '';
+  let port;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--base-path' && argv[i + 1]) {
+      basePath = argv[++i];
+    } else if (argv[i] === '--port' && argv[i + 1]) {
+      port = Number(argv[++i]);
+    }
+  }
+  return { basePath: normalizeBasePath(basePath), port };
+}
+
 export async function startDocsDevServer(options = {}) {
   const outDir = resolve(options.outDir || DEFAULT_OUT_DIR);
   const requestedPort = options.port ?? Number(process.env.PORT || 4173);
   const enableWatch = options.watch !== false;
+  const basePath = normalizeBasePath(options.basePath || '');
 
   if (!existsSync(join(outDir, 'index.html'))) {
     buildDocsSite({ outDir, devReload: true });
@@ -104,7 +124,10 @@ export async function startDocsDevServer(options = {}) {
 
   const server = createServer((req, res) => {
     const urlStr = req.url || '/';
-    if (urlStr.startsWith('/__docs_events')) {
+    if (
+      urlStr.startsWith('/__docs_events') ||
+      (basePath && urlStr.startsWith(`${basePath}/__docs_events`))
+    ) {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache',
@@ -116,9 +139,27 @@ export async function startDocsDevServer(options = {}) {
       return;
     }
 
-    const resolved = resolveSafeAssetPath(canonicalRoot, urlStr);
+    let scopedUrl = urlStr;
+    if (basePath) {
+      const qIdx = urlStr.indexOf('?');
+      const pathname = qIdx >= 0 ? urlStr.slice(0, qIdx) : urlStr;
+      const query = qIdx >= 0 ? urlStr.slice(qIdx) : '';
+      if (pathname === '/' || pathname === basePath) {
+        res.writeHead(302, { Location: `${basePath}/${query}` });
+        res.end();
+        return;
+      }
+      if (!pathname.startsWith(`${basePath}/`)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found (outside basePath)');
+        return;
+      }
+      scopedUrl = pathname.slice(basePath.length) + query;
+    }
+
+    const resolved = resolveSafeAssetPath(canonicalRoot, scopedUrl);
     if (resolved.status === 302) {
-      res.writeHead(302, { Location: resolved.location });
+      res.writeHead(302, { Location: `${basePath}${resolved.location}` });
       res.end();
       return;
     }
@@ -171,11 +212,12 @@ export async function startDocsDevServer(options = {}) {
   }
 
   const boundPort = await listenWithFallback(server, requestedPort);
-  const url = `http://127.0.0.1:${boundPort}/`;
+  const url = `http://127.0.0.1:${boundPort}${basePath}/`;
 
   return {
     server,
     port: boundPort,
+    basePath,
     url,
     close: () =>
       new Promise((resolveClose) => {
@@ -190,7 +232,8 @@ export async function startDocsDevServer(options = {}) {
 
 const isCliEntry = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isCliEntry) {
+  const cliOpts = parseDevDocsArgs(process.argv.slice(2));
   buildDocsSite({ outDir: DEFAULT_OUT_DIR, devReload: true });
-  const srv = await startDocsDevServer({ outDir: DEFAULT_OUT_DIR, watch: true });
+  const srv = await startDocsDevServer({ outDir: DEFAULT_OUT_DIR, watch: true, ...cliOpts });
   console.log(`[docs] Serving live docs at ${srv.url}`);
 }

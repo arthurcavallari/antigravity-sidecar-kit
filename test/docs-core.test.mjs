@@ -379,6 +379,27 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
 
       const trav2 = await rawGet(srv.port, '/%2e%2e/%2e%2e/package.json');
       assert.ok(trav2.status === 403 || trav2.status === 404);
+
+      await srv.close();
+      srv = await startDocsDevServer({
+        outDir,
+        port: 0,
+        watch: false,
+        basePath: '/antigravity-sidecar-kit',
+      });
+      assert.equal(srv.url, `http://127.0.0.1:${srv.port}/antigravity-sidecar-kit/`);
+      const redirRoot = await rawGet(srv.port, '/');
+      assert.equal(redirRoot.status, 302);
+      assert.equal(redirRoot.headers.location, '/antigravity-sidecar-kit/');
+      const okSubRoot = await rawGet(srv.port, '/antigravity-sidecar-kit/');
+      assert.equal(okSubRoot.status, 200);
+      const redirSubDir = await rawGet(srv.port, '/antigravity-sidecar-kit/components/tabs');
+      assert.equal(redirSubDir.status, 302);
+      assert.equal(redirSubDir.headers.location, '/antigravity-sidecar-kit/components/tabs/');
+      const okSubNested = await rawGet(srv.port, '/antigravity-sidecar-kit/components/tabs/');
+      assert.equal(okSubNested.status, 200);
+      const escapedAsset = await rawGet(srv.port, '/index.html');
+      assert.equal(escapedAsset.status, 404, 'root-escaped requests must 404 under basePath');
     } finally {
       if (srv) await srv.close();
       rmSync(outDir, { recursive: true, force: true });

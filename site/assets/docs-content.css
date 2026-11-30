@@ -250,6 +250,7 @@
 
 .docs-table thead th,
 .docs-table th[scope='row'] .docs-api-name,
+.docs-table th[scope='row'] .docs-inline-link,
 .docs-api-default {
   white-space: nowrap;
 }

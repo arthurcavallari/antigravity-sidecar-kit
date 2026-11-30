@@ -35,6 +35,7 @@ jobs:
           node-version: 24
       - run: npm install --no-audit --no-fund
       - run: npm test
+      - run: npm run test:e2e
       - run: npm run docs:build
       - id: npm_gate
         env:

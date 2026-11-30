@@ -71,6 +71,7 @@
   "scripts": {
     "test": "node --test",
     "test:pack": "node scripts/pack-smoke.mjs && node scripts/pack-smoke-create.mjs",
+    "test:e2e": "node scripts/e2e-docs-smoke.mjs",
     "docs": "node scripts/dev-docs.mjs",
     "docs:build": "node scripts/build-docs.mjs"
   },
