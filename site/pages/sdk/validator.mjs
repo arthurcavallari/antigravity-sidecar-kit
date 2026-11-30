@@ -17,7 +17,7 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: 'Checks `sidecar.json` (command/builtin, args, env, `restart_policy`, `ui_config.views`, `agent_permissions` with wildcard `access_grants` rejected, sandbox fields with deprecated and unknown keys, relative paths and `~/.gemini/{antigravity,config}` overlaps, and a missing entrypoint script), `hub-manifest.json`, `sidecars/*/sidecar.json` and `sidecars.json`, `mcp_config.json` / `.mcp.json` / `mcp.json`, `hooks.json` / `hooks/hooks.json`, `skills/*/SKILL.md` frontmatter and `rules/*.md{,c}`. `plugin.json` is read only for the plugin name.',
+          text: 'Checks `sidecar.json` (command/builtin, args, env, `restart_policy`, `ui_config.views`, `agent_permissions` with wildcard `access_grants` rejected, `sandbox` fields including `allowed_rpcs` with deprecated and unknown keys, duplicate `snake_case`/`camelCase` protojson keys, relative paths and `~/.gemini/{antigravity,config}` overlaps, and a missing entrypoint script), `hub-manifest.json`, `sidecars/*/sidecar.json` and `sidecars.json`, `mcp_config.json` / `.mcp.json` / `mcp.json`, `hooks.json` / `hooks/hooks.json`, `skills/*/SKILL.md` frontmatter and `rules/*.md{,c}`. `plugin.json` is read only for the plugin name.',
         },
         {
           type: 'code',

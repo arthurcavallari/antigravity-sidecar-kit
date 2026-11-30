@@ -118,7 +118,7 @@ function computeDocsWcagVars(cv, mode, isHigh) {
   return {
     '--docs-muted': resolveDocsContrastMix(fg, bg, isHigh ? 6.0 : 4.5, isHigh ? 72 : 52, isLight ? '#000000' : '#ffffff'),
     '--docs-border': docsBorder,
-    '--docs-link': isLight ? '#1f6feb' : '#6a9fcb',
+    '--docs-link': cv['--link'] || (isLight ? '#1d588e' : '#6a9fcb'),
     '--docs-skip-fg': docsSkipFg,
   };
 }
