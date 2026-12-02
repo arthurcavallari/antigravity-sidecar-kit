@@ -478,7 +478,8 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
   it('regression (Fix Round 2 - Finding 3): enforces WHATWG HTML5 attribute quote rules and RCDATA/rawtext element bodies', () => {
     for (const htmlSample of [
       '<div a=b"></div><div b="><!--"><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
-      '<div "="><div b="><!--"><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<div ="><div b="><!--"><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<div "><div b="><!--"><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
       "<div a = '><!--' ><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->",
     ]) {
       const out = stripCommentsForScan(htmlSample, 'index.html');
@@ -486,16 +487,22 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
       assert.doesNotMatch(out, /trailing/, `failed to strip trailing HTML comment in: ${htmlSample}`);
     }
 
-    for (const tag of ['textarea', 'title', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'TEXTAREA']) {
+    for (const tag of [
+      'textarea',
+      'title',
+      'style',
+      'xmp',
+      'iframe',
+      'noembed',
+      'noframes',
+      'noscript',
+      'TEXTAREA',
+    ]) {
       const rawHtml = `<${tag}><!--</${tag}><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->`;
       const out = stripCommentsForScan(rawHtml, 'raw.html');
       assert.match(out, /sidecar\.agent\.sendMessage\(1\)/, `failed on rawtext/RCDATA tag <${tag}>`);
       assert.doesNotMatch(out, /trailing/);
     }
-
-    // Self-closing <textarea /> must not swallow subsequent HTML comments
-    const selfClosingRaw = '<textarea /><!-- sidecar.agent.sendMessage(1) -->';
-    assert.doesNotMatch(stripCommentsForScan(selfClosingRaw, 'self.html'), /sendMessage/);
 
     const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-r2f3-'));
     try {
@@ -508,6 +515,72 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
       const res = scanSidecarCapabilities(tmp);
       assert.equal(res.capabilityTier, 'TIER_3_AGENT_CONTROL');
       assert.equal(res.hasAgentControl, true);
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('regression (Fix Round 3): enforces exact WHATWG HTML5 = transitions on quoted/equals attr names, non-void /> on script/RCDATA/rawtext, and noscript', () => {
+    // Sub-defect 3a & Open Finding 2: '=' in AttributeName/AfterAttributeName unconditionally enters BeforeAttributeValue
+    for (const liveHtml of [
+      '<div "="><!--"><script>sidecar.agent.sendMessage(1)</script>-->',
+      '<div =="><!--"><script>sidecar.agent.sendMessage(1)</script>-->',
+      '<div a"b="><!--"><script>sidecar.agent.sendMessage(1)</script>-->',
+      '<div " = "><!--"><script>sidecar.agent.sendMessage(1)</script>-->',
+    ]) {
+      const out = stripCommentsForScan(liveHtml, 'attr.html');
+      assert.match(
+        out,
+        /sidecar\.agent\.sendMessage\(1\)/,
+        `expected executable script preserved in: ${liveHtml}`
+      );
+    }
+
+    // Conversely, in <div "="><div b="><!--"><script>...</script><!-- -->, WHATWG parses attr '"' = '><div b='
+    // and comments out <script> after b=">
+    const commentedByWhatwg =
+      '<div "="><div b="><!--"><script>sidecar.agent.sendMessage(1)</script><!-- -->';
+    assert.doesNotMatch(stripCommentsForScan(commentedByWhatwg, 'whatwg.html'), /sendMessage/);
+
+    // Sub-defect 3b: HTML5 ignores trailing /> on non-void <script>, RCDATA, and rawtext elements (including <noscript>)
+    for (const nonVoidSample of [
+      '<textarea /><!--</textarea><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<style /><!--</style><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<script /><!--\nsidecar.agent.sendMessage(1)\n//--></script><!-- trailing -->',
+      '<noscript><!--</noscript><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<noscript /><!--</noscript><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<script><!-- /*\nsidecar.agent.sendMessage(1);\n--></script><!-- trailing -->',
+      '<script><!--\n// <script></script>\nsidecar.agent.sendMessage(1);\n//--></script><!-- trailing -->',
+      '<script><!--></script><div b="><!--"><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<!--><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<!---><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+    ]) {
+      const out = stripCommentsForScan(nonVoidSample, 'nonvoid.html');
+      assert.match(
+        out,
+        /sidecar\.agent\.sendMessage\(1\)/,
+        `expected executable script preserved in: ${nonVoidSample}`
+      );
+      assert.doesNotMatch(out, /trailing/, `expected trailing comment stripped in: ${nonVoidSample}`);
+    }
+
+    // Unclosed <textarea /> enters RCDATA to EOF; trailing text is textarea content, not an HTML comment
+    const unclosedTextarea = '<textarea /><!-- sidecar.agent.sendMessage(1) -->';
+    assert.match(stripCommentsForScan(unclosedTextarea, 'unclosed.html'), /sendMessage/);
+
+    // End-to-end scanSidecarCapabilities verification for both Open Finding 1 and Open Finding 2
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-r3-'));
+    try {
+      writeJsonNoBom(join(tmp, 'sidecar.json'), { command: 'node', args: ['launch.mjs'] });
+      writeFileSync(join(tmp, 'a.html'), '<div =="><!--"><script>sidecar.agent.sendMessage(1)</script>-->', 'utf8');
+      assert.equal(scanSidecarCapabilities(tmp).capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      writeFileSync(
+        join(tmp, 'a.html'),
+        '<textarea /><!--</textarea><noscript><!--</noscript><script /><!--\nsidecar.agent.sendMessage(1)\n//--></script>',
+        'utf8'
+      );
+      assert.equal(scanSidecarCapabilities(tmp).capabilityTier, 'TIER_3_AGENT_CONTROL');
     } finally {
       removeLinkOrDir(tmp);
     }
