@@ -11,6 +11,7 @@ const DEMOS_DIR = dirname(fileURLToPath(import.meta.url));
 
 export const DEMO_FILES = Object.freeze([
   'mosaic.js',
+  'quick-start.js',
   'themes-and-tokens.js',
   'icons.js',
   'tagged-jsx.js',

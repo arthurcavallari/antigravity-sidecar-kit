@@ -30,7 +30,7 @@ const app = createSidecarApp();
 setupSidecarServer(app, {
   uiDir: fileURLToPath(new URL('./ui', import.meta.url)),
   uiModules: ['core', 'controls', 'surfaces', 'overlays'], // or 'all' (default)
-  // \`assets\` replaces the default { '/': index.html } map, so list every file in ui/ the page loads.
+  // List every static file in ui/ that index.html loads:
   assets: {
     '/': ['index.html', 'text/html; charset=utf-8'],
     '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
@@ -40,6 +40,12 @@ setupSidecarServer(app, {
 });
 
 await app.run();`,
+        },
+        {
+          type: 'callout',
+          variant: 'info',
+          title: 'Trimming AgyUI vs. Bringing Custom CSS',
+          text: 'Pass `uiModules: [...]` to trim unused `AgyUI` widgets, or pass `registerUi: false` when you only want `--agy-*` tokens and `window.AgyShell` without loading `/ui.css` or `/ui.js`.',
         },
         {
           type: 'p',

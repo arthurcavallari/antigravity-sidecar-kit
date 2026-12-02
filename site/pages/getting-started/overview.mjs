@@ -13,11 +13,15 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: 'Antigravity can be extended in two ways. A sidecar is a local Node.js process that Antigravity launches from a `sidecar.json` manifest; it serves an HTML UI over loopback HTTP into an iframe in the Auxiliary Pane (right), the sidebar (left), or a full editor pane. A native plugin is a directory with a `plugin.json` manifest that bundles skills, MCP servers, rules, hooks, and agents (installed with `agy plugin install`), and can also embed a companion sidecar.',
+          text: 'Antigravity supports two local extension models that can run independently or ship together in a single bundle:',
         },
         {
-          type: 'p',
-          text: 'Hangar (`arthurcavallari/antigravity-hangar`) is the community package registry. Each listing declares a capability tier — `TIER_1_TELEMETRY` (read-only UI), `TIER_2_LOCAL_TOOLING` (MCP servers, local tools, standard hooks), or `TIER_3_AGENT_CONTROL` (`Stop`/`PostInvocation` hooks, `agents/`, `agent_permissions`, mutating `allowed_rpcs`, scheduling) — and counts external runtime dependencies outside `antigravity-sidecar-kit`. Because `antigravity-sidecar-kit` has zero runtime dependencies, every scaffolded project scores `0` external dependencies.',
+          type: 'list',
+          items: [
+            '**Sidecars (`sidecar.json`):** Local Node.js processes launched by Antigravity that serve HTML UIs over loopback HTTP into the Auxiliary Pane (right), Sidebar (left), or a full editor pane.',
+            '**Native Plugins (`plugin.json`):** Versioned bundles of skills, MCP servers, rules, hooks, and agents installed with `agy plugin install` — optionally embedding a companion sidecar.',
+            '**Hangar Registry (`antigravity-hangar`):** Community catalog scoring capability tiers (`TIER_1_TELEMETRY`, `TIER_2_LOCAL_TOOLING`, `TIER_3_AGENT_CONTROL`) and external runtime dependencies (`0` for projects built on this kit).',
+          ],
         },
         {
           type: 'gallery',
@@ -38,6 +42,11 @@ export default {
               route: '/getting-started/cli/',
               desc: 'Flags and exit codes for `init`, `lint`, `build-plugin`, `pack-smoke`, and `registry-entry`.',
             },
+            {
+              title: 'AI Agents & `llms.txt`',
+              route: '/getting-started/llms/',
+              desc: 'Feed `llms.txt`, `llms-full.txt`, or 1-click `Copy Markdown` pages into Antigravity and MCP workflows.',
+            },
           ],
         },
       ],
@@ -48,25 +57,26 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: '`antigravity-sidecar-kit` ships as a single package so Hangar security scans, version pinning, and offline plugin bundling stay atomic, while its internal modules follow a strict one-way dependency graph (`./theme` & `./shell` <- `./ui` <- `./server` & `./cli`). Adopt only the layers your project needs:',
+          text: '`antigravity-sidecar-kit` ships as a single zero-dependency package so Hangar security scans and offline plugin bundling stay atomic, while enforcing a strict one-way internal dependency graph (`./theme` & `./shell` <- `./ui` <- `./server` & `./cli`):',
         },
         {
           type: 'table',
+          heading: 'Package Layers',
           columns: ['Layer', 'Entrypoints', 'What It Provides & When to Use It'],
           rows: [
             [
-              '1. UI System',
-              '`./theme`, `./shell`, `/ui/core.*` (`window.AgyShell`, `AgyUI.html`, `AgyUI.ICONS`)',
-              '19 built-in Antigravity IDE theme presets, `--agy-*` adaptive CSS tokens, `jetski.fontSize` typography scale, URL/visibility sync, and sandboxed downloads. Use standalone (`registerUi: false`) when bringing custom CSS or another UI framework.',
+              '**1. UI System**',
+              '`./theme`, `./shell`, `/ui/core.*` (`window.AgyShell`, `AgyUI.html`)',
+              '19 built-in Antigravity IDE theme presets, `--agy-*` adaptive CSS tokens, `jetski.fontSize` typography scale, URL/visibility sync, and sandboxed downloads. Use standalone (`registerUi: false`) with custom CSS.',
             ],
             [
-              '2. UI Components',
-              '`./ui` (`window.AgyUI` modules: `tabs`, `tab-drag`, `layout`, `overlays`, `controls`, `surfaces`)',
+              '**2. UI Components**',
+              '`./ui` (`window.AgyUI`: `tabs`, `layout`, `overlays`, `controls`, `surfaces`)',
               'Pre-styled Custom Elements (`<agy-tab-strip>`, `<agy-toggle-group>`, `<agy-switch>`, `<agy-split-sash>`), `.agy-btn`/`.agy-card`/`.agy-badge` classes, context menus, toasts, and modals.',
             ],
             [
-              '3. Sidecar & Plugin SDK',
-              '`./server`, `./state-sync`, `./rpc`, `./hooks`, `./skill-router`, `./scaffolder`, `./validator`, `./launcher`, `create-agy`',
+              '**3. Sidecar & Plugin SDK**',
+              '`./server`, `./state-sync`, `./rpc`, `./hooks`, `./scaffolder`, `./validator`',
               'Loopback HTTP + SSE servers, stdio MCP bridges, Language Server Connect RPCs, cross-harness plugin hooks, manifest linting, tarball smoke tests, and Hangar registry entries.',
             ],
           ],

@@ -69,8 +69,12 @@ const bar = html\`
   <div class="agy-consent-bar">
     <span>Allow sidecar to escalate error log to chat?</span>
     <div class="agy-consent-actions">
-      <button type="button" class="agy-btn agy-btn-xs agy-btn-ghost" onClick=\${dismiss}>Decline</button>
-      <button type="button" class="agy-btn agy-btn-xs agy-btn-primary" onClick=\${confirmSend}>Allow</button>
+      <button type="button" class="agy-btn agy-btn-xs agy-btn-ghost" onClick=\${dismiss}>
+        Decline
+      </button>
+      <button type="button" class="agy-btn agy-btn-xs agy-btn-primary" onClick=\${confirmSend}>
+        Allow
+      </button>
     </div>
   </div>
 \`;`,

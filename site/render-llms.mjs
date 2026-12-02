@@ -1,5 +1,5 @@
 /**
- * @fileoverview Compiles structured page descriptors into llms.txt and llms-full.txt bundles.
+ * @fileoverview Compiles structured page descriptors into per-page Markdown, llms.txt, and llms-full.txt bundles.
  */
 
 import { pageEntryPoints } from './page-meta.mjs';
@@ -12,7 +12,7 @@ function joinSiteUrl(siteUrl, route) {
 
 function wrapCodeSpan(raw) {
   const s = String(raw ?? '').trim();
-  if (!s || s === '—' || s.startsWith('`') || s.startsWith('[')) return s;
+  if (!s || s === '—' || s.startsWith('`') || s.startsWith('[') || s.startsWith('**')) return s;
   const fence = s.includes('`') ? '``' : '`';
   const pad = s.startsWith('`') || s.endsWith('`') ? ' ' : '';
   return `${fence}${pad}${s}${pad}${fence}`;
@@ -21,32 +21,30 @@ function wrapCodeSpan(raw) {
 function isRawCodeColumn(colLabel, idx) {
   const colLow = String(colLabel || '').toLowerCase();
   if (idx === 0) return colLow !== 'need';
-  if (idx === 1) {
-    return (
-      colLow.includes('type') ||
-      colLow.includes('signature') ||
-      colLow.includes('element') ||
-      colLow.includes('flag') ||
-      colLow.includes('example')
-    );
-  }
-  if (idx === 2) {
-    return colLow.includes('default') || colLow.includes('return') || colLow.includes('exit');
-  }
+  if (idx === 1) return /type|signature|element|flag|example/.test(colLow);
+  if (idx === 2) return /default|return|exit/.test(colLow);
   return false;
 }
 
-function renderMarkdownTable(columns, rows, siteUrl = '') {
+function resolveMarkdownLinks(text, pageUrl = '') {
+  const s = String(text ?? '');
+  if (!pageUrl) return s;
+  return s.replace(/\]\((\.\.?\/[^)\s]+)\)/g, (match, relHref) => {
+    try {
+      const abs = new URL(relHref, pageUrl).href.replace(/\/index\.html(#|$)/, '/$1');
+      return `](${abs})`;
+    } catch {
+      return match;
+    }
+  });
+}
+
+function renderMarkdownTable(columns, rows, pageUrl = '') {
   const header = `| ${columns.join(' | ')} |`;
   const divider = `| ${columns.map(() => '---').join(' | ')} |`;
   const body = rows.map((row) => {
     const cells = columns.map((col, idx) => {
-      let cell = String(row[idx] ?? '').replace(/\n/g, ' ');
-      if (siteUrl) {
-        cell = cell.replace(/\]\(\.\.\/([^)#]+)\/index\.html(#[^)]+)?\)/g, (_, slug, hash = '') => {
-          return `](${joinSiteUrl(siteUrl, `/sdk/${slug}/`)}${hash})`;
-        });
-      }
+      let cell = resolveMarkdownLinks(String(row[idx] ?? '').replace(/\n/g, ' '), pageUrl);
       if (isRawCodeColumn(col, idx)) cell = wrapCodeSpan(cell);
       return cell.replace(/(?<!\\)\|/g, '\\|');
     });
@@ -59,7 +57,6 @@ function listLine(label, items) {
   return items?.length ? `- ${label}: ${items.join(', ')}` : '';
 }
 
-/** Machine-readable "what can I import from where" lines built from the page's covered* inventories. */
 function renderCoverageLines(page) {
   const pkgSpec = (subpath) => `antigravity-sidecar-kit${subpath === '.' ? '' : subpath.slice(1)}`;
   return [
@@ -74,12 +71,27 @@ function renderCoverageLines(page) {
   ].filter(Boolean);
 }
 
-function renderPageMarkdown(page, siteUrl) {
+function renderDemoMarkdownLines(demo, headingPrefix = '##', pageUrl = '') {
+  const out = [`${headingPrefix} ${demo.heading}`];
+  if (demo.description) out.push('', resolveMarkdownLinks(demo.description, pageUrl));
+  const subPrefix = headingPrefix === '###' ? '####' : '###';
+  for (const snip of demo.snippets || []) {
+    out.push('', `${subPrefix} ${snip.label}`, `\`\`\`${snip.lang || 'js'}`, String(snip.code || '').trimEnd(), '```');
+  }
+  out.push('');
+  return out;
+}
+
+export function renderPageMarkdown(page, siteUrl = '') {
   const lines = [];
   const ep = pageEntryPoints(page);
-  lines.push(`# ${page.title}`);
-  lines.push('');
-  lines.push(`URL: ${joinSiteUrl(siteUrl, page.route)}`);
+  const pageUrl = siteUrl ? joinSiteUrl(siteUrl, page.route) : '';
+  const allDemos = page.demos || [];
+  const topLevelDemos = allDemos.filter((d) => !d.inlineOnly);
+  const inlineDemosMap = new Map(allDemos.filter((d) => d.inlineOnly).map((d) => [d.id, d]));
+
+  lines.push(`# ${page.title}`, '');
+  if (pageUrl) lines.push(`URL: ${pageUrl}`);
   if (ep.imports.length) {
     lines.push(`Subpaths: ${ep.imports.map((s) => `\`antigravity-sidecar-kit${s === '.' ? '' : s.slice(1)}\``).join(', ')}`);
   }
@@ -90,58 +102,49 @@ function renderPageMarkdown(page, siteUrl) {
       `Browser API: \`window.AgyUI\` (loaded by \`<script src="/ui.js">\`; server must include modules: ${ep.modules.join(', ')})`
     );
   }
-  lines.push('');
-  lines.push(page.description);
-  lines.push('');
+  lines.push('', resolveMarkdownLinks(page.description, pageUrl), '');
   const coverage = renderCoverageLines(page);
   if (coverage.length) lines.push(...coverage, '');
 
-  for (const demo of page.demos || []) {
-    lines.push(`## ${demo.heading}`);
-    if (demo.description) {
-      lines.push('');
-      lines.push(demo.description);
-    }
-    for (const snip of demo.snippets || []) {
-      lines.push('');
-      lines.push(`### ${snip.label}`);
-      lines.push(`\`\`\`${snip.lang || 'js'}`);
-      lines.push(String(snip.code || '').trimEnd());
-      lines.push('```');
-    }
-    lines.push('');
+  for (const demo of topLevelDemos) {
+    lines.push(...renderDemoMarkdownLines(demo, '##', pageUrl));
   }
 
   for (const sec of page.sections || []) {
-    lines.push(`## ${sec.heading}`);
-    lines.push('');
+    lines.push(`## ${sec.heading}`, '');
     for (const block of sec.blocks || []) {
       if (block.type === 'p') {
-        lines.push(block.text);
-        lines.push('');
+        lines.push(resolveMarkdownLinks(block.text, pageUrl), '');
       } else if (block.type === 'callout') {
         const tag = block.variant === 'warn' || block.variant === 'err' ? 'Warning' : 'Note';
         const heading = block.title ? `${tag}: ${block.title}` : tag;
-        lines.push(`> **${heading}:** ${block.text}`);
-        lines.push('');
+        lines.push(`> **${heading}:** ${resolveMarkdownLinks(block.text, pageUrl)}`, '');
       } else if (block.type === 'list') {
-        for (const item of block.items || []) {
-          lines.push(`- ${item}`);
-        }
+        for (const item of block.items || []) lines.push(`- ${resolveMarkdownLinks(item, pageUrl)}`);
         lines.push('');
       } else if (block.type === 'code') {
         if (block.label) lines.push(`File: \`${block.label}\``);
-        lines.push(`\`\`\`${block.lang || 'js'}`);
-        lines.push(String(block.code || '').trimEnd());
-        lines.push('```');
-        lines.push('');
+        lines.push(`\`\`\`${block.lang || 'js'}`, String(block.code || '').trimEnd(), '```', '');
+      } else if (block.type === 'code-tabs') {
+        for (const tab of block.tabs || []) {
+          lines.push(`#### ${tab.label}`, `\`\`\`${tab.lang || 'bash'}`, String(tab.code || '').trimEnd(), '```', '');
+        }
+      } else if (block.type === 'h3') {
+        lines.push(`### ${block.text}`, '');
       } else if (block.type === 'table') {
         if (block.heading) lines.push(`### ${block.heading}`, '');
-        lines.push(renderMarkdownTable(block.columns || [], block.rows || [], siteUrl));
-        lines.push('');
+        lines.push(renderMarkdownTable(block.columns || [], block.rows || [], pageUrl), '');
+      } else if (block.type === 'demo') {
+        const demo = inlineDemosMap.get(block.id);
+        if (demo) lines.push(...renderDemoMarkdownLines(demo, '###', pageUrl));
       } else if (block.type === 'gallery') {
         for (const item of block.items || []) {
-          lines.push(`- [${item.title}](${joinSiteUrl(siteUrl, item.route)}): ${item.desc}`);
+          const itemHref = siteUrl
+            ? joinSiteUrl(siteUrl, item.route)
+            : item.route === '/'
+              ? './index.html'
+              : `./${String(item.route).replace(/^\/+|\/+$/g, '')}/index.html`;
+          lines.push(`- [${item.title}](${itemHref}): ${resolveMarkdownLinks(item.desc, pageUrl)}`);
         }
         lines.push('');
       }
@@ -149,18 +152,12 @@ function renderPageMarkdown(page, siteUrl) {
   }
 
   for (const tbl of page.apiTables || []) {
-    lines.push(`## ${tbl.heading}`);
-    lines.push('');
-    lines.push(renderMarkdownTable(tbl.columns || [], tbl.rows || [], siteUrl));
-    lines.push('');
+    lines.push(`## ${tbl.heading}`, '', renderMarkdownTable(tbl.columns || [], tbl.rows || [], pageUrl), '');
   }
 
   if (page.a11y?.length) {
-    lines.push('## Keyboard & Accessibility');
-    lines.push('');
-    for (const note of page.a11y) {
-      lines.push(`- ${note}`);
-    }
+    lines.push('## Keyboard & Accessibility', '');
+    for (const note of page.a11y) lines.push(`- ${resolveMarkdownLinks(note, pageUrl)}`);
     lines.push('');
   }
 
@@ -179,7 +176,6 @@ export function renderLlmsFiles(
     grouped.get(sec).push(page);
   }
   const versionNote = version ? `> Documents antigravity-sidecar-kit@${version}.` : '';
-
   const indexLines = [
     '# Antigravity Sidecar Kit (`antigravity-sidecar-kit`)',
     '',
@@ -191,8 +187,7 @@ export function renderLlmsFiles(
   ];
 
   for (const [sec, items] of grouped.entries()) {
-    indexLines.push(`## ${sec}`);
-    indexLines.push('');
+    indexLines.push(`## ${sec}`, '');
     for (const page of items) {
       indexLines.push(`- [${page.title}](${joinSiteUrl(siteUrl, page.route)}): ${page.description}`);
     }

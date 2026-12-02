@@ -6,6 +6,7 @@ import overviewPage from './pages/getting-started/overview.mjs';
 import quickStartPage from './pages/getting-started/quick-start.mjs';
 import archetypesPage from './pages/getting-started/archetypes.mjs';
 import cliPage from './pages/getting-started/cli.mjs';
+import llmsPage from './pages/getting-started/llms.mjs';
 import uiSetupPage from './pages/ui/setup.mjs';
 import themesPage from './pages/ui/themes-and-tokens.mjs';
 import iconsPage from './pages/ui/icons.mjs';
@@ -42,6 +43,8 @@ import sdkSkillRouterPage from './pages/sdk/skill-router.mjs';
 import sdkBinaryStreamPage from './pages/sdk/binary-stream.mjs';
 import sdkModelsPage from './pages/sdk/models.mjs';
 
+const withSource = (page, sourcePath) => Object.freeze({ ...page, sourcePath });
+
 export const NAV_SECTIONS = Object.freeze([
   'Getting Started',
   'UI System',
@@ -51,43 +54,44 @@ export const NAV_SECTIONS = Object.freeze([
 ]);
 
 export const PAGES = Object.freeze([
-  overviewPage,
-  quickStartPage,
-  archetypesPage,
-  cliPage,
-  uiSetupPage,
-  themesPage,
-  iconsPage,
-  taggedJsxPage,
-  tabsPage,
-  toggleGroupPage,
-  buttonsPage,
-  switchPage,
-  inputsPage,
-  cardsPage,
-  badgesPage,
-  emptyStatePage,
-  contextMenuPage,
-  toastPage,
-  modalPage,
-  bannersPage,
-  layoutPage,
-  sdkOverviewPage,
-  sdkServerPage,
-  sdkStateSyncPage,
-  sdkRpcPage,
-  sdkBinaryStreamPage,
-  sdkModelsPage,
-  sdkThemePage,
-  sdkShellPage,
-  sdkUiPage,
-  sdkConfigPage,
-  sdkSetupPage,
-  sdkWorkspacePage,
-  sdkLifecyclePage,
-  sdkLauncherPage,
-  sdkHooksPage,
-  sdkSkillRouterPage,
-  sdkScaffolderPage,
-  sdkValidatorPage,
+  withSource(overviewPage, 'site/pages/getting-started/overview.mjs'),
+  withSource(quickStartPage, 'site/pages/getting-started/quick-start.mjs'),
+  withSource(archetypesPage, 'site/pages/getting-started/archetypes.mjs'),
+  withSource(cliPage, 'site/pages/getting-started/cli.mjs'),
+  withSource(llmsPage, 'site/pages/getting-started/llms.mjs'),
+  withSource(uiSetupPage, 'site/pages/ui/setup.mjs'),
+  withSource(themesPage, 'site/pages/ui/themes-and-tokens.mjs'),
+  withSource(iconsPage, 'site/pages/ui/icons.mjs'),
+  withSource(taggedJsxPage, 'site/pages/ui/tagged-jsx.mjs'),
+  withSource(tabsPage, 'site/pages/ui/tabs.mjs'),
+  withSource(toggleGroupPage, 'site/pages/ui/toggle-group.mjs'),
+  withSource(buttonsPage, 'site/pages/ui/buttons.mjs'),
+  withSource(switchPage, 'site/pages/ui/switch.mjs'),
+  withSource(inputsPage, 'site/pages/ui/inputs-and-select.mjs'),
+  withSource(cardsPage, 'site/pages/ui/cards.mjs'),
+  withSource(badgesPage, 'site/pages/ui/badges-and-status.mjs'),
+  withSource(emptyStatePage, 'site/pages/ui/empty-state.mjs'),
+  withSource(contextMenuPage, 'site/pages/ui/context-menu.mjs'),
+  withSource(toastPage, 'site/pages/ui/toast.mjs'),
+  withSource(modalPage, 'site/pages/ui/modal.mjs'),
+  withSource(bannersPage, 'site/pages/ui/banners-and-consent.mjs'),
+  withSource(layoutPage, 'site/pages/ui/layout-and-split-sash.mjs'),
+  withSource(sdkOverviewPage, 'site/pages/sdk/index-barrel.mjs'),
+  withSource(sdkServerPage, 'site/pages/sdk/server.mjs'),
+  withSource(sdkStateSyncPage, 'site/pages/sdk/state-sync.mjs'),
+  withSource(sdkRpcPage, 'site/pages/sdk/rpc.mjs'),
+  withSource(sdkBinaryStreamPage, 'site/pages/sdk/binary-stream.mjs'),
+  withSource(sdkModelsPage, 'site/pages/sdk/models.mjs'),
+  withSource(sdkThemePage, 'site/pages/sdk/theme.mjs'),
+  withSource(sdkShellPage, 'site/pages/sdk/shell.mjs'),
+  withSource(sdkUiPage, 'site/pages/sdk/ui.mjs'),
+  withSource(sdkConfigPage, 'site/pages/sdk/config.mjs'),
+  withSource(sdkSetupPage, 'site/pages/sdk/setup.mjs'),
+  withSource(sdkWorkspacePage, 'site/pages/sdk/workspace.mjs'),
+  withSource(sdkLifecyclePage, 'site/pages/sdk/lifecycle.mjs'),
+  withSource(sdkLauncherPage, 'site/pages/sdk/launcher.mjs'),
+  withSource(sdkHooksPage, 'site/pages/sdk/hooks.mjs'),
+  withSource(sdkSkillRouterPage, 'site/pages/sdk/skill-router.mjs'),
+  withSource(sdkScaffolderPage, 'site/pages/sdk/scaffolder.mjs'),
+  withSource(sdkValidatorPage, 'site/pages/sdk/validator.mjs'),
 ]);

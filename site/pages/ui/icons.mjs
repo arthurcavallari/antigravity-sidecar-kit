@@ -63,7 +63,8 @@ export default {
 buttonEl.prepend(iconEl('terminal', 16));
 
 // 2. Render inline SVG string inside markup
-const badgeMarkup = \`<span class="agy-badge running">\${iconSvg('verified', 14)} Verified</span>\`;
+const iconHtml = iconSvg('verified', 14);
+const badgeMarkup = \`<span class="agy-badge running">\${iconHtml} Verified</span>\`;
 
 // 3. Register custom 0 -960 960 960 Material Symbols SVG path data
 registerIcons({

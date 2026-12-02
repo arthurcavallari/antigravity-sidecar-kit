@@ -75,15 +75,11 @@
       root.setAttribute('data-theme', state.mode);
       root.setAttribute('data-follow-host', 'true');
       root.style.setProperty('--docs-font-scale', String(state.fontScale));
-      for (const k of ONYX_EXTRA_KEYS) {
-        root.style.removeProperty?.(k);
-      }
+      for (const k of ONYX_EXTRA_KEYS) root.style.removeProperty?.(k);
       const key = `${state.mode}::${state.preset}::${state.contrast}`;
       const entry = win.AGY_DOCS_THEMES?.[key];
       if (entry?.cssVariables) {
-        for (const [k, v] of Object.entries(entry.cssVariables)) {
-          root.style.setProperty(k, v);
-        }
+        for (const [k, v] of Object.entries(entry.cssVariables)) root.style.setProperty(k, v);
       }
       if (themeSwitchTimer) clearTimeout(themeSwitchTimer);
       themeSwitchTimer = setTimeout(() => {
@@ -93,16 +89,13 @@
       themeSwitchTimer?.unref?.();
     }
     const meta = doc.querySelector?.('meta[name="color-scheme"]');
-    if (meta) {
-      meta.setAttribute('content', state.pinned ? state.mode : 'light dark');
-    }
+    if (meta) meta.setAttribute('content', state.pinned ? state.mode : 'light dark');
     if (doc.body) {
       if (isOnyx) doc.body.setAttribute('data-newux-theme', 'onyx');
       else doc.body.removeAttribute('data-newux-theme');
     }
-    const sel = doc.querySelector?.('[data-docs-theme-select]');
-    if (sel) {
-      const targetVal = `${state.mode}::${state.preset}`;
+    const targetVal = `${state.mode}::${state.preset}`;
+    for (const sel of Array.from(doc.querySelectorAll?.('[data-docs-theme-select]') || [])) {
       for (const opt of Array.from(sel.querySelectorAll?.('option') || [])) {
         const isMatch = opt.getAttribute?.('value') === targetVal;
         if (isMatch) opt.setAttribute?.('selected', '');
@@ -142,13 +135,20 @@
     }
   }
 
+  function getDemoContext() {
+    return { AgyUI: win.AgyUI, AgyShell: win.AgyShell, getPrefs: () => ({ ...state }), applyPrefs };
+  }
+
   function hydrateDemos() {
-    const ctx = { AgyUI: win.AgyUI, AgyShell: win.AgyShell, getPrefs: () => ({ ...state }), applyPrefs };
+    const ctx = getDemoContext();
     const demos = win.AgyDocsDemos || {};
     for (const stageEl of Array.from(doc.querySelectorAll?.('[data-demo-mount]') || [])) {
       const id = stageEl.getAttribute('data-demo-mount');
       const fn = id ? demos[id] : null;
-      if (typeof fn === 'function') fn(stageEl, ctx);
+      if (typeof fn === 'function') {
+        const cleanup = fn(stageEl, ctx);
+        stageEl._demoCleanup = typeof cleanup === 'function' ? cleanup : null;
+      }
     }
     const gallery = win.AgyDocsGallery || {};
     for (const prevEl of Array.from(doc.querySelectorAll?.('[data-gallery-preview]') || [])) {
@@ -158,132 +158,19 @@
     }
   }
 
-  function activateSnippetTab(tabs, panels, copyBtn, targetTab, focusTab = false) {
-    const idx = targetTab?.getAttribute?.('data-snippet-tab');
-    if (idx === null || idx === undefined) return;
-    for (const t of tabs) {
-      const active = t === targetTab;
-      t.classList?.toggle?.('active', active);
-      t.setAttribute('aria-selected', active ? 'true' : 'false');
-      t.setAttribute('tabindex', active ? '0' : '-1');
-      if (active && focusTab) t.focus?.();
-    }
-    for (const p of panels) {
-      const match = p.getAttribute('data-snippet-panel') === idx;
-      if (match) {
-        p.removeAttribute('hidden');
-        p.setAttribute('tabindex', '0');
-        if (copyBtn) copyBtn.setAttribute('data-raw-code', p.getAttribute('data-raw-code') || '');
-      } else {
-        p.setAttribute('hidden', 'until-found');
-        p.removeAttribute('tabindex');
-      }
-    }
-  }
-
-  function bindDemoControls() {
-    for (const card of Array.from(doc.querySelectorAll?.('[data-demo-card]') || [])) {
-      const viewport = card.querySelector?.('.docs-demo-viewport');
-      const widthBtns = Array.from(card.querySelectorAll?.('[data-demo-width]') || []);
-      for (const btn of widthBtns) {
-        btn.addEventListener?.('click', () => {
-          const w = btn.getAttribute('data-demo-width') || 'full';
-          viewport?.setAttribute('data-width', w);
-          for (const b of widthBtns) {
-            const on = b === btn;
-            b.classList?.toggle?.('active', on);
-            b.setAttribute('aria-pressed', on ? 'true' : 'false');
-          }
-          for (const strip of Array.from(card.querySelectorAll?.('.agy-tab-strip') || [])) {
-            strip._updateOverflow?.();
-          }
-        });
-      }
-
-      const group = card.querySelector?.('[data-snippet-group]');
-      if (!group) continue;
-      const tabs = Array.from(group.querySelectorAll?.('[data-snippet-tab]') || []);
-      const panels = Array.from(group.querySelectorAll?.('[data-snippet-panel]') || []);
-      const copyBtn = group.querySelector?.('[data-snippet-copy]');
-      for (const tab of tabs) {
-        tab.addEventListener?.('click', () => activateSnippetTab(tabs, panels, copyBtn, tab, false));
-        tab.addEventListener?.('keydown', (e) => {
-          if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key) || tabs.length < 2) return;
-          e.preventDefault?.();
-          const curIdx = Math.max(0, tabs.indexOf(tab));
-          const nextIdx =
-            e.key === 'Home'
-              ? 0
-              : e.key === 'End'
-                ? tabs.length - 1
-                : e.key === 'ArrowRight'
-                  ? (curIdx + 1) % tabs.length
-                  : (curIdx - 1 + tabs.length) % tabs.length;
-          activateSnippetTab(tabs, panels, copyBtn, tabs[nextIdx], true);
-        });
-      }
-      for (const panel of panels) {
-        panel.addEventListener?.('beforematch', () => {
-          const idx = panel.getAttribute('data-snippet-panel');
-          const matchTab = tabs.find((t) => t.getAttribute('data-snippet-tab') === idx);
-          if (matchTab) activateSnippetTab(tabs, panels, copyBtn, matchTab, false);
-        });
-      }
-    }
-
-    for (const copyBtn of Array.from(doc.querySelectorAll?.('[data-snippet-copy]') || [])) {
-      copyBtn.addEventListener?.('click', async () => {
-        const encoded = copyBtn.getAttribute('data-raw-code') || '';
-        const raw = decodeURIComponent(encoded);
-        let copied = false;
-        const clip = win.navigator?.clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
-        try {
-          if (typeof clip?.writeText === 'function') {
-            await clip.writeText(raw);
-            copied = true;
-          }
-        } catch {}
-        if (!copied && typeof doc.execCommand === 'function') {
-          const ta = doc.createElement('textarea');
-          ta.value = raw;
-          ta.setAttribute?.('readonly', '');
-          if (ta.style) ta.style.position = 'fixed';
-          doc.body?.appendChild?.(ta);
-          try {
-            ta.select?.();
-            copied = Boolean(doc.execCommand('copy'));
-          } catch {}
-          ta.remove?.();
-        }
-        if (copied) {
-          copyBtn.textContent = 'Copied';
-          copyBtn.classList?.add?.('active');
-          if (copyBtn._copyTimer) clearTimeout(copyBtn._copyTimer);
-          copyBtn._copyTimer = setTimeout(() => {
-            copyBtn._copyTimer = null;
-            copyBtn.textContent = 'Copy';
-            copyBtn.classList?.remove?.('active');
-          }, 1500);
-          copyBtn._copyTimer?.unref?.();
-          win.AgyUI?.showToast?.('Copied snippet to clipboard', { durationMs: 1800 });
-        }
-      });
-    }
-  }
-
   function bindThemeToolbar() {
-    const sel = doc.querySelector?.('[data-docs-theme-select]');
-    sel?.addEventListener?.('change', () => {
-      const [mode, preset] = String(sel.value || '').split('::');
-      if (mode && preset) {
-        const pinned = mode !== getSystemMode() || preset !== (mode === 'light' ? 'Default Light' : 'Default Dark');
-        applyPrefs({ mode, preset, pinned }, true);
-      }
-    });
-    for (const hcBtn of Array.from(doc.querySelectorAll?.('[data-docs-contrast-toggle]') || [])) {
-      hcBtn.addEventListener?.('click', () => {
-        applyPrefs({ contrast: state.contrast === 'high' ? 'normal' : 'high' }, true);
+    for (const sel of Array.from(doc.querySelectorAll?.('[data-docs-theme-select]') || [])) {
+      sel.addEventListener?.('change', () => {
+        const rawVal = sel.value || sel.querySelector?.('option[selected]')?.getAttribute?.('value') || '';
+        const [mode, preset] = String(rawVal).split('::');
+        if (mode && preset) {
+          const pinned = mode !== getSystemMode() || preset !== (mode === 'light' ? 'Default Light' : 'Default Dark');
+          applyPrefs({ mode, preset, pinned }, true);
+        }
       });
+    }
+    for (const hcBtn of Array.from(doc.querySelectorAll?.('[data-docs-contrast-toggle]') || [])) {
+      hcBtn.addEventListener?.('click', () => applyPrefs({ contrast: state.contrast === 'high' ? 'normal' : 'high' }, true));
     }
     for (const stepBtn of Array.from(doc.querySelectorAll?.('[data-docs-font-step]') || [])) {
       stepBtn.addEventListener?.('click', () => {
@@ -312,8 +199,7 @@
 
   applyPrefs(state, false);
   hydrateDemos();
-  bindDemoControls();
   bindThemeToolbar();
 
-  win.AgyDocsClient = { ...(win.AgyDocsClient || {}), applyPrefs };
+  win.AgyDocsClient = { ...(win.AgyDocsClient || {}), applyPrefs, getDemoContext };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildDocsSite } from '../scripts/build-docs.mjs';
-import { renderLlmsFiles } from '../site/render-llms.mjs';
+import { renderLlmsFiles, renderPageMarkdown } from '../site/render-llms.mjs';
 import { PAGES } from '../site/registry.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -89,11 +89,49 @@ describe('llms.txt / llms-full.txt rendering', () => {
     assert.match(llmsFullTxt, /### Comparison\n\n\| Symbol \| Type \|\n\| --- \| --- \|\n\| `sash` \| `<agy-split-sash> \\\| null` \|/);
     assert.doesNotMatch(full, /> \*\*[^*\n]*\s\*\*/, 'no trailing space before closing ** in any callout');
 
+    const mdWithTabsAndInlineDemo = renderPageMarkdown(
+      {
+        route: '/quick/',
+        title: 'Quick',
+        description: 'desc',
+        demos: [
+          {
+            id: 'inline-d',
+            inlineOnly: true,
+            heading: 'Starter Preview',
+            snippets: [{ label: 'UI', lang: 'html', code: '<div>preview</div>' }],
+          },
+        ],
+        sections: [
+          {
+            heading: 'Step 1',
+            blocks: [
+              {
+                type: 'code-tabs',
+                tabs: [
+                  { label: 'Sidecar', lang: 'bash', code: 'npm create agy p -- -y' },
+                  { label: 'Plugin', lang: 'bash', code: 'npm create agy p -- -a plugin -y' },
+                ],
+              },
+              { type: 'demo', id: 'inline-d' },
+            ],
+          },
+        ],
+      },
+      'https://example.test'
+    );
+    assert.match(mdWithTabsAndInlineDemo, /#### Sidecar\n```bash\nnpm create agy p -- -y\n```/);
+    assert.match(mdWithTabsAndInlineDemo, /### Starter Preview/);
+    assert.equal((mdWithTabsAndInlineDemo.match(/Starter Preview/g) || []).length, 1, 'inlineOnly demo rendered once');
+
     // SDK overview table links all 18 library subpaths (including ./manifest-validator) and resolves URLs in llms-full.txt
     const sdkOverviewHtml = readFileSync(join(outDir, 'sdk/overview/index.html'), 'utf8');
     assert.match(sdkOverviewHtml, /href="\.\.\/server\/index\.html"[^>]*><code[^>]*>\.\/server<\/code><\/a>/);
     assert.match(sdkOverviewHtml, /href="\.\.\/validator\/index\.html"[^>]*><code[^>]*>\.\/manifest-validator<\/code><\/a>/);
     assert.ok(full.includes('[`./server`](https://example.test/kit/sdk/server/)'));
+    assert.doesNotMatch(full, /\]\(\.\.?\//, 'llms-full.txt must resolve all relative ../ and ./ links against siteUrl');
+    assert.ok(full.includes('[`llms.txt`](https://example.test/kit/llms.txt)'));
+    assert.ok(full.includes('[`./index.md`](https://example.test/kit/getting-started/llms/index.md)'));
 
     // No raw markdown backticks in <meta name="description"> or role="tablist" aria-label across rendered HTML
     for (const page of PAGES) {

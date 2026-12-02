@@ -31,10 +31,11 @@ export default {
           label: 'AgyUI.renderEmptyState (HTML string)',
           lang: 'js',
           code: `const { renderEmptyState } = window.AgyUI;
+const cta = '<button type="button" class="agy-btn agy-btn-primary agy-btn-xs">Start</button>';
 listEl.innerHTML = renderEmptyState({
   icon: 'extension',
   message: 'No active sidecar trajectories in this workspace yet.',
-  actionHtml: '<button type="button" class="agy-btn agy-btn-primary agy-btn-xs">Start Sidecar</button>',
+  actionHtml: cta,
 });`,
         },
       ],

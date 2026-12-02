@@ -34,7 +34,7 @@ export default {
 const theme = resolveHostTheme();
 // theme.mode -> 'dark' | 'light'
 // theme.contrast -> 'normal' | 'high'
-// theme.cssVariables -> { '--background': '...', '--foreground': '...', '--app-font-scale': '1', ... }
+// theme.cssVariables -> { '--background': '...', '--app-font-scale': '1', ... }
 
 const layeredCss = await fetchHostStylesheet({ lsAddress: '127.0.0.1:51234' });`,
         },
@@ -47,9 +47,9 @@ const layeredCss = await fetchHostStylesheet({ lsAddress: '127.0.0.1:51234' });`
       heading: 'Exports (`antigravity-sidecar-kit/theme`)',
       columns: ['Symbol', 'Signature / Type', 'Description'],
       rows: [
-        ['BUILT_IN_THEMES', 'Readonly<{ light: Record<string, { background, foregroundOverride, primary, primaryForegroundOverride?, codeForegroundOverride? }>, dark: … }>', 'Seed colors (`background`, `foregroundOverride`, `primary`, optional `primaryForegroundOverride`/`codeForegroundOverride`) for 19 presets: 7 light, 12 dark, 16 distinct names. `Default Light`/`Default Dark` are rendered from `ONYX_THEME_TOKENS` instead of these seeds.'],
+        ['BUILT_IN_THEMES', 'Readonly<{ light: Record<string, PresetSeed>, dark: Record<string, PresetSeed> }>', 'Seed colors (`background`, `foregroundOverride`, `primary`, optional `primaryForegroundOverride`/`codeForegroundOverride`) for 19 presets: 7 light, 12 dark, 16 distinct names. `Default Light`/`Default Dark` render from `ONYX_THEME_TOKENS`.'],
         ['ONYX_THEME_TOKENS', 'Readonly<{ light: { normal, high }, dark: { normal, high } }>', 'Onyx token maps (the Antigravity default look) across light/dark and normal/high contrast modes.'],
-        ['resolveHostTheme', 'resolveHostTheme(input = CONFIG_JSON_PATH, appStoragePath?) -> { theme, mode, themeType, contrast: \'normal\'|\'high\', isDark, luminance, fontSizePx, fontScale, cssVariables, vars }', '`input` is a settings-file path or a settings object (`{ themeMode, preset, contrast, customThemeSeedsDark|Light, ... }`). For an object, `app_storage.json` is read only if `appStoragePath` is passed. `themeMode` is light only for `1`, `\'1\'`, `\'THEME_MODE_LIGHT\'`, `\'light\'` or `\'hcLight\'`; anything else is dark. `cssVariables` is the full host token map, including `--agy-*` and Onyx extras; `vars` is a smaller subset with `--cm-*` aliases.'],
+        ['resolveHostTheme', 'resolveHostTheme(input = CONFIG_JSON_PATH, appStoragePath?) -> ResolvedTheme', 'Returns `{ theme, mode, themeType, contrast, isDark, luminance, fontSizePx, fontScale, cssVariables, vars }`. `input` is a settings-file path or object (`{ themeMode, preset, contrast, ... }`). `cssVariables` contains the full `--agy-*` + Onyx token map.'],
         ['readHostContrast', 'readHostContrast(storagePath?) -> 1 | 2', 'Reads `"jetski.contrast"` from `app_storage.json` (`1` normal, `2` high; `1` if missing). Results for the default path are cached until the file mtime changes.'],
         ['readHostThemePreset', 'readHostThemePreset(storagePath?, mode?) -> string', 'Reads `"theme-preset-dark"` or `"theme-preset-light"` from `app_storage.json`.'],
         ['readHostFontSize', 'readHostFontSize(storagePath?) -> { fontSizePx, fontScale }', 'Reads `"jetski.fontSize"` from `app_storage.json` and normalizes pixel/scale metrics.'],

@@ -91,7 +91,7 @@ const theme = resolveHostTheme({
   preset: 'Tokyo Night',
   contrast: 1, // 1 = normal, 2 = high contrast
 });
-// theme.cssVariables -> { '--background': '#1A1B26', '--foreground': '#A9B1D6', '--primary': '#7AA2F7', ... }`,
+// theme.cssVariables -> { '--background': '#1A1B26', '--foreground': '#A9B1D6', ... }`,
         },
         {
           label: 'CSS Usage (--agy-*)',
@@ -104,7 +104,7 @@ const theme = resolveHostTheme({
 }
 
 .my-panel-subtitle {
-  /* 88% ink mixed into the canvas: >= 4.6:1 on 18 of 19 presets; Everforest Light measures 3.88:1 */
+  /* 88% ink mixed into canvas (>= 4.6:1 on 18 of 19 presets; Everforest Light 3.88:1) */
   color: var(--agy-ink-soft);
 }`,
         },
@@ -121,9 +121,8 @@ const theme = resolveHostTheme({
         {
           label: 'Onyx radii (managed by /shell.js)',
           lang: 'html',
-          code: `<!-- /shell.js sets this for Default Light/Dark (Onyx) payloads and removes it for other presets.
-     Set it by hand only when you do not load /shell.js.
-     Pill controls are styled after Antigravity 2.29. -->
+          code: `<!-- /shell.js sets this for Default Light/Dark (Onyx) and removes it for other presets.
+     Set it by hand only when you do not load /shell.js. -->
 <body data-newux-theme="onyx">
   <button class="agy-btn agy-btn-primary">Pill Action</button>
 </body>`,

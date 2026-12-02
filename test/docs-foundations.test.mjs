@@ -41,11 +41,15 @@ describe('Task 2: Getting Started & UI System pages, 5-section IA, and live demo
         ['getting-started/quick-start/index.html', '/getting-started/quick-start/'],
         ['getting-started/archetypes/index.html', '/getting-started/archetypes/'],
         ['getting-started/cli/index.html', '/getting-started/cli/'],
+        ['getting-started/llms/index.html', '/getting-started/llms/'],
         ['ui/setup/index.html', '/ui/setup/'],
         ['ui/themes/index.html', '/ui/themes/'],
         ['ui/icons/index.html', '/ui/icons/'],
         ['ui/tagged-jsx/index.html', '/ui/tagged-jsx/'],
       ];
+      for (const page of PAGES) {
+        assert.ok(page.sourcePath?.startsWith('site/pages/'), `Page ${page.route} missing sourcePath`);
+      }
       for (const [relFile, route] of expectedRoutes) {
         assert.ok(PAGES.some((p) => p.route === route), `PAGES includes ${route}`);
         const html = readFileSync(join(outDir, relFile), 'utf8');
@@ -71,6 +75,12 @@ describe('Task 2: Getting Started & UI System pages, 5-section IA, and live demo
       assert.match(quickStartHtml, /agy plugin install/);
       assert.match(quickStartHtml, /lint --strict/);
       assert.match(quickStartHtml, /pack-smoke/);
+      assert.match(quickStartHtml, /data-sync-key="target-kind"/);
+      assert.match(quickStartHtml, /data-demo-mount="quickstart-starter-panel"/);
+
+      const llmsGuideHtml = readFileSync(join(outDir, 'getting-started/llms/index.html'), 'utf8');
+      assert.match(llmsGuideHtml, /href="\.\.\/\.\.\/llms\.txt"/);
+      assert.match(llmsGuideHtml, /href="\.\.\/\.\.\/llms-full\.txt"/);
 
       const uiSetupHtml = readFileSync(join(outDir, 'ui/setup/index.html'), 'utf8');
       assert.match(uiSetupHtml, /id="standalone-shell-only"/);
@@ -145,13 +155,17 @@ describe('Task 2: Getting Started & UI System pages, 5-section IA, and live demo
       },
     };
 
-    for (const demoId of ['themes-matrix', 'themes-tokens-live', 'icons-gallery', 'jsx-reactive-list']) {
+    for (const demoId of ['quickstart-starter-panel', 'themes-matrix', 'themes-tokens-live', 'icons-gallery', 'jsx-reactive-list']) {
       assert.equal(typeof demos[demoId], 'function', `demo ${demoId} registered`);
       const stage = doc.createElement('div');
       doc.body.appendChild(stage);
       demos[demoId](stage, ctx);
       assert.ok(stage.childNodes.length > 0, `demo ${demoId} rendered DOM children`);
     }
+
+    const addEventBtn = doc.querySelector('[data-quickstart-add]');
+    assert.ok(addEventBtn, 'quickstart starter preview renders interactive add button');
+    addEventBtn.click();
 
     const gallery = win.AgyDocsGallery || {};
     const expectedGalleryIds = [

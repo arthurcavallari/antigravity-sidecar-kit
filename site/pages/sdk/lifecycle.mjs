@@ -30,7 +30,8 @@ import { exitWithLanguageServer } from 'antigravity-sidecar-kit/lifecycle';
 const app = createSidecarApp();
 const { sync } = setupSidecarServer(app, { stateSyncOptions: { sidecarId: 'my-sidecar' } });
 await app.run();
-exitWithLanguageServer({ app, onExit: () => sync?.stop() }); // stop() also deletes server_info.json`,
+// stop() also deletes server_info.json on shutdown:
+exitWithLanguageServer({ app, onExit: () => sync?.stop() });`,
         },
       ],
     },
@@ -41,7 +42,7 @@ exitWithLanguageServer({ app, onExit: () => sync?.stop() }); // stop() also dele
       heading: 'Exports (`antigravity-sidecar-kit/lifecycle`)',
       columns: ['Symbol', 'Signature / Value', 'Description'],
       rows: [
-        ['exitWithLanguageServer', 'exitWithLanguageServer({ app?, onExit?, address? = ANTIGRAVITY_LS_ADDRESS, intervalMs? = 5000, maxFailures? = 2, probe?, exit?, log? }?) -> { active, stop }', 'Probes `address` over TCP every `intervalMs` on an unref\'d timer. After `maxFailures` failures in a row, it runs `onExit`, waits up to 1 s for `app.close()`, and calls `exit(0)` (default `process.exit`). Returns `{ active: false }` and does nothing when `address` is unset or unparseable (for example a sidecar started by hand).'],
+        ['exitWithLanguageServer', 'exitWithLanguageServer(options?) -> { active, stop }', 'Probes `address` (default `ANTIGRAVITY_LS_ADDRESS`; `options`: `app`, `onExit`, `address`, `intervalMs = 5000`, `maxFailures = 2`, `probe`, `exit`, `log`) over TCP on an unref\'d timer. After `maxFailures` consecutive failures, runs `onExit`, awaits `app.close()`, and calls `exit(0)`.'],
         ['probeLanguageServer', 'probeLanguageServer({ host, port }, timeoutMs = 2000) -> Promise<boolean>', 'Resolves true if a TCP connection to `host:port` opens within `timeoutMs`, otherwise false. Pass the result of `parseLsAddress(address)`.'],
         ['parseLsAddress', 'parseLsAddress(rawAddress) -> { host, port } | null', 'Parses `host:port`, `[::1]:port`, or `http(s)://host:port(/...)` Language Server endpoints, stripping any URL scheme or path.'],
         ['DEFAULT_INTERVAL_MS', '5000', 'Default 5-second TCP liveness probe interval.'],

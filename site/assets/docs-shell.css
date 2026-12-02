@@ -1,4 +1,4 @@
-/* Antigravity Sidecar Kit Documentation Layout & Navigation Styles */
+/* Antigravity Sidecar Kit Documentation Layout, Collapsible Sidebar & 2-Level TOC Styles */
 :root {
   color-scheme: light dark;
   --docs-font-scale: 1;
@@ -86,7 +86,7 @@ body {
 }
 
 .docs-header :is(.agy-btn-outline, .agy-select),
-.docs-drawer-actions .agy-btn-outline {
+.docs-drawer-actions :is(.agy-btn-outline, .agy-select) {
   border-color: var(--docs-border, var(--agy-rule));
 }
 
@@ -190,15 +190,53 @@ body {
   top: 52px;
   height: calc(100dvh - 52px);
   overflow-y: auto;
-  padding: 20px 12px 36px 0;
+  padding: 18px 12px 36px 0;
   border-inline-end: 1px solid var(--docs-border, var(--agy-rule));
 }
 
 .docs-nav-group {
-  margin-bottom: 18px;
+  margin-bottom: 10px;
 }
 
-.docs-nav-heading,
+.docs-nav-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-family: inherit;
+  font-size: calc(0.78125rem * var(--docs-font-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--agy-ink-soft);
+  cursor: pointer;
+}
+
+.docs-nav-heading:hover {
+  background: var(--agy-hover);
+  color: var(--agy-ink);
+}
+
+.docs-nav-chevron {
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: transform 150ms ease;
+}
+
+html[data-js] .docs-nav-heading[aria-expanded='false'] .docs-nav-chevron {
+  transform: rotate(-90deg);
+}
+
+html[data-js] .docs-nav-heading[aria-expanded='false'] + .docs-nav-list {
+  display: none;
+}
+
 .docs-toc-heading {
   padding: 4px 10px;
   font-size: calc(0.75rem * var(--docs-font-scale, 1));
@@ -215,10 +253,16 @@ body {
   padding: 0;
 }
 
+.docs-nav-list {
+  margin-inline-start: 10px;
+  border-inline-start: 1px solid var(--docs-border, var(--agy-rule));
+}
+
 .docs-nav-link {
   display: block;
-  padding: 5px 10px;
-  border-inline-start: 3px solid transparent;
+  margin-inline-start: -1px;
+  padding: 5px 10px 5px 12px;
+  border-inline-start: 2px solid transparent;
   border-radius: 0 6px 6px 0;
   color: var(--agy-ink-soft);
   text-decoration: none;
@@ -260,9 +304,13 @@ body {
   font-size: calc(0.8125rem * var(--docs-font-scale, 1));
 }
 
+.docs-toc-link.is-sub {
+  padding-inline-start: 22px;
+  font-size: calc(0.765625rem * var(--docs-font-scale, 1));
+}
+
 .docs-toc-link:is(:hover, .is-active) {
   border-inline-start-color: var(--agy-accent);
   color: var(--agy-ink);
   font-weight: 500;
 }
-

@@ -41,7 +41,7 @@ const [availRes, modelConfigData] = await Promise.all([
   callLsRpc('GetCascadeModelConfigData', {}),
 ]);
 const catalog = parseAvailableModelsCatalog(availRes, modelConfigData);
-// catalog.byId.get(id), catalog.orderedModelIds, catalog.defaultAgentModelId, catalog.families.geminiFlagship, catalog.snapshot`,
+// catalog: { byId, orderedModelIds, defaultAgentModelId, families, snapshot }`,
         },
       ],
     },

@@ -7,6 +7,12 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { highlightCode } from '../scripts/highlight.mjs';
+import {
+  formatInlineText,
+  renderDemoCard,
+  renderSectionBlocksWithMeta,
+  stripBackticks,
+} from '../site/render-blocks.mjs';
 import { slugifyHeading } from '../site/render-page.mjs';
 import { buildDocsSite, parseBuildDocsArgs } from '../scripts/build-docs.mjs';
 import { startDocsDevServer } from '../scripts/dev-docs.mjs';
@@ -17,6 +23,7 @@ const SAMPLE_PAGES = [
   {
     id: 'overview',
     route: '/',
+    sourcePath: 'site/pages/getting-started/overview.mjs',
     section: 'Getting Started',
     title: 'Overview (`agy-kit`)',
     description: 'Zero-dependency SDK and UI toolkit.',
@@ -27,6 +34,7 @@ const SAMPLE_PAGES = [
         blocks: [
           { type: 'p', text: 'First options section.' },
           { type: 'code', lang: 'bash', label: 'Terminal', code: 'npm create agy' },
+          { type: 'table', heading: 'Option Flags', columns: ['Flag', 'Default'], rows: [['--yes', 'false']] },
         ],
       },
       {
@@ -134,6 +142,95 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
     assert.equal(slugifyHeading('Options', seen), 'options-3');
   });
 
+  it('parses **bold** inline text without mangling backticked `**` globs, and renders code-tabs, SVG callouts, collapsible demos, and h3 metadata', () => {
+    assert.equal(
+      stripBackticks('Split across **Sidecar SDK** and `<root>/**/runtime.json` (`**`)'),
+      'Split across Sidecar SDK and <root>/**/runtime.json (**)'
+    );
+    assert.equal(
+      stripBackticks('API: [`./server`](../server/index.html) and **Sidecars (`sidecar.json`)** with **`<root>/**/data`**'),
+      'API: ./server and Sidecars (sidecar.json) with <root>/**/data'
+    );
+    const t0 = performance.now();
+    const unmatchedOut = formatInlineText(`**${'`a`'.repeat(22)} unmatched`);
+    assert.ok(performance.now() - t0 < 80, 'unmatched ** with repeated code spans must run in linear O(N) time');
+    assert.match(unmatchedOut, /^\*\*<code class="docs-inline-code">a<\/code>/);
+    const formatted = formatInlineText(
+      'Use **UI System (`./theme`)** with `<root>/**/data/runtime.json` and `**` globs.'
+    );
+    assert.equal(
+      formatted,
+      'Use <strong>UI System (<code class="docs-inline-code">./theme</code>)</strong> with <code class="docs-inline-code">&lt;root&gt;/**/data/runtime.json</code> and <code class="docs-inline-code">**</code> globs.'
+    );
+
+    const collapsedCard = renderDemoCard(
+      {
+        id: 'tabs-demo',
+        heading: 'Tabs Demo',
+        snippets: [{ label: 'HTML', lang: 'html', code: '<agy-tab-strip></agy-tab-strip>' }],
+      },
+      'tabs-demo',
+      { collapseCode: true }
+    );
+    assert.match(collapsedCard, /data-demo-reset="tabs-demo"/);
+    assert.match(collapsedCard, /data-demo-code-toggle[^>]*aria-expanded="false"[^>]*>Expand code<\/button>/);
+    assert.match(collapsedCard, /class="docs-demo-code-body"[^>]*data-demo-code-body[^>]*hidden="until-found"/);
+
+    const openCard = renderDemoCard(
+      {
+        id: 'switch-demo',
+        heading: 'Switch Demo',
+        snippets: [{ label: 'HTML', lang: 'html', code: '<agy-switch></agy-switch>' }],
+      },
+      'switch-demo',
+      { collapseCode: false }
+    );
+    assert.match(openCard, /data-demo-reset="switch-demo"/);
+    assert.doesNotMatch(openCard, /data-demo-code-toggle/);
+
+    const inlineMap = new Map([
+      [
+        'inline-preview',
+        {
+          id: 'inline-preview',
+          heading: 'Starter Preview (`aux`)',
+          defaultWidth: 'aux',
+          snippets: [{ label: 'HTML', lang: 'html', code: '<div>Hi</div>' }],
+        },
+      ],
+    ]);
+    const seen = new Map();
+    const { html: blocksHtml, subHeadings } = renderSectionBlocksWithMeta(
+      [
+        { type: 'callout', variant: 'warn', title: 'Flags', text: 'Pass `--` before **flags**.' },
+        {
+          type: 'code-tabs',
+          label: 'Scaffold',
+          syncKey: 'target-kind',
+          tabs: [
+            { label: 'Sidecar', syncId: 'sidecar', lang: 'bash', code: 'npm create agy my-panel -- -y' },
+            { label: 'Plugin', syncId: 'plugin', lang: 'bash', code: 'npm create agy my-plug -- -a plugin -y' },
+          ],
+        },
+        { type: 'table', heading: 'Generated Files', columns: ['Target', 'Files'], rows: [['a', 'b']] },
+        { type: 'demo', id: 'inline-preview' },
+      ],
+      'scaffold-sec',
+      './',
+      { inlineDemosMap: inlineMap, seenSlugs: seen }
+    );
+    assert.match(blocksHtml, /class="agy-banner docs-callout warn"[\s\S]*<svg[^>]*class="[^"]*docs-callout-icon"/);
+    assert.match(blocksHtml, /<strong>Flags:<\/strong> Pass <code class="docs-inline-code">--<\/code> before <strong>flags<\/strong>\./);
+    assert.match(blocksHtml, /data-snippet-group[^>]*data-sync-key="target-kind"/);
+    assert.doesNotMatch(blocksHtml, /role="tab"[^>]*aria-controls=/);
+    assert.match(blocksHtml, /data-sync-id="plugin"/);
+    assert.match(blocksHtml, /<h3 class="docs-h2"><a class="docs-anchor" href="#inline-preview">/);
+    assert.deepEqual(subHeadings, [
+      { id: 'scaffold-sec-tbl-3', text: 'Generated Files', level: 3 },
+      { id: 'inline-preview', text: 'Starter Preview (`aux`)', level: 3 },
+    ]);
+  });
+
   it('builds depth-relative multi-page HTML, 36-state theme matrix, search index, and llms.txt bundles', () => {
     const outDir = mkdtempSync(join(tmpdir(), 'agy-docs-core-'));
     try {
@@ -183,8 +280,25 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.match(tabsHtml, /aria-current="page"[^>]*>Tabs &amp; Tab Strip</);
       assert.equal(tabsHtml.includes('<script>alert(1)</script>'), false);
 
+      // Task 2: Collapsible sidebar buttons, unique sidebar/drawer IDs, 2-level TOC, Copy Markdown, footer & index.md
+      assert.match(rootHtml, /data-nav-toggle[^>]*aria-expanded="true"[^>]*aria-controls="sidebar-nav-getting-started"/);
+      assert.match(rootHtml, /data-nav-toggle[^>]*aria-expanded="false"[^>]*aria-controls="sidebar-nav-sidecar-sdk"/);
+      assert.match(rootHtml, /aria-controls="drawer-nav-sidecar-sdk"/);
+      assert.doesNotMatch(rootHtml, /docs-nav-count/);
+      assert.match(rootHtml, /class="docs-toc-link is-sub" href="#options-tbl-3">Option Flags<\/a>/);
+      assert.match(rootHtml, /data-copy-page-md="\.\/index\.md"[^>]*>Copy Markdown<\/button>/);
+      assert.match(rootHtml, /class="docs-search-footer"/);
+      assert.equal(rootHtml.match(/data-docs-theme-select/g)?.length, 2, 'theme select rendered in header and drawer');
+      assert.match(rootHtml, /class="docs-footer"[\s\S]*blob\/main\/site\/pages\/getting-started\/overview\.mjs[^>]*>Edit this page on GitHub<\/a>/);
+      assert.match(rootHtml, /class="docs-footer"[\s\S]*href="\.\/index\.md"[^>]*>Raw \.md<\/a>/);
+      assert.match(tabsHtml, /href="\.\.\/\.\.\/llms\.txt"/);
+      assert.ok(existsSync(join(outDir, 'index.md')));
+      assert.ok(existsSync(join(outDir, 'components', 'tabs', 'index.md')));
+
       const searchIdx = JSON.parse(readFileSync(join(outDir, 'assets', 'search-index.json'), 'utf8'));
       assert.ok(searchIdx.some((e) => e.route === '/sdk/rpc/' && e.hash === '#call-ls-rpc'));
+      const apiHit = searchIdx.find((e) => e.route === '/' && e.hash === '#agy-tab-strip-api');
+      assert.match(apiHit.summary, /\btabs\b/);
 
       const llms = readFileSync(join(outDir, 'llms.txt'), 'utf8');
       const llmsFull = readFileSync(join(outDir, 'llms-full.txt'), 'utf8');
@@ -373,6 +487,10 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.equal(okNested.status, 200);
       assert.match(okNested.body, /Tabs &amp; Tab Strip/);
 
+      const okMd = await rawGet(srv.port, '/components/tabs/index.md');
+      assert.equal(okMd.status, 200);
+      assert.match(okMd.headers['content-type'], /text\/markdown/);
+
       const redirectNoSlash = await rawGet(srv.port, '/components/tabs');
       assert.equal(redirectNoSlash.status, 302);
       assert.equal(redirectNoSlash.headers.location, '/components/tabs/');
@@ -526,6 +644,259 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.equal(dlg.hasAttribute('open'), false, 'Escape closes search dialog immediately even when input is non-empty');
     } finally {
       rmSync(fakeRepo, { recursive: true, force: true });
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it('wires synced code-tabs, collapsible demo code + beforematch + Reset, Copy Markdown, collapsible sidebar groups, and drawer theme sync', async () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'agy-docs-interact-'));
+    try {
+      const richPages = [
+        {
+          id: 'quick',
+          route: '/',
+          section: 'Getting Started',
+          title: 'Quick Start',
+          description: 'Starter guide.',
+          demos: [
+            {
+              id: 'demo-a',
+              heading: 'Demo A',
+              snippets: [{ label: 'HTML', lang: 'html', code: '<div>A</div>' }],
+            },
+            {
+              id: 'demo-b',
+              heading: 'Demo B',
+              snippets: [{ label: 'HTML', lang: 'html', code: '<div>B</div>' }],
+            },
+          ],
+          sections: [
+            {
+              id: 'step-1',
+              heading: 'Step 1',
+              blocks: [
+                {
+                  type: 'code-tabs',
+                  syncKey: 'kind',
+                  tabs: [
+                    { label: 'Sidecar', syncId: 'sidecar', lang: 'bash', code: 'cmd-sidecar-1' },
+                    { label: 'Plugin', syncId: 'plugin', lang: 'bash', code: 'cmd-plugin-1' },
+                  ],
+                },
+                {
+                  type: 'code-tabs',
+                  syncKey: 'kind',
+                  tabs: [
+                    { label: 'Sidecar', syncId: 'sidecar', lang: 'bash', code: 'cmd-sidecar-2' },
+                    { label: 'Plugin', syncId: 'plugin', lang: 'bash', code: 'cmd-plugin-2' },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        SAMPLE_PAGES[2],
+      ];
+
+      buildDocsSite({ outDir, pages: richPages, navSections: ['Getting Started', 'Sidecar SDK'] });
+      const rootHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
+      const docsCss = readFileSync(join(outDir, 'assets', 'docs.css'), 'utf8');
+      assert.match(docsCss, /html\[data-js\]\s+\.docs-nav-heading\[aria-expanded=['"]false['"]\]\s*\+\s*\.docs-nav-list/);
+      assert.match(docsCss, /html\[data-js\]\s+\.docs-nav-heading\[aria-expanded=['"]false['"]\]\s+\.docs-nav-chevron/);
+      assert.match(docsCss, /\.docs-search-group-label\s*\{[^}]*color:\s*var\(--docs-muted/);
+      assert.match(docsCss, /@media\s*\(max-width:\s*640px\)[\s\S]*\.docs-header-right\s*\{\s*display:\s*none;/);
+      assert.match(rootHtml, /class="docs-search-label-short"[^>]*>Search<\/span>/);
+      assert.match(docsCss, /\.docs-toc-link\.is-sub/);
+      assert.doesNotMatch(docsCss, /font-size:\s*[0-9.]+px/i);
+
+      const { window: win, document: doc } = parseHTML(rootHtml);
+      const sessionMap = new Map([
+        ['agy-docs-nav-groups', JSON.stringify({ 'sidecar-sdk': true })],
+        ['agy-docs-sidebar-scroll', '140'],
+        ['agy-docs-tab-sync:kind', 'x"], [data-snippet-tab="1'],
+      ]);
+      Object.defineProperty(win, 'sessionStorage', {
+        configurable: true,
+        value: {
+          getItem: (k) => sessionMap.get(k) ?? null,
+          setItem: (k, v) => sessionMap.set(k, String(v)),
+        },
+      });
+      let copied = '';
+      const mockNav = {
+        clipboard: {
+          writeText: async (txt) => {
+            copied = txt;
+          },
+        },
+      };
+      const realSetTimeout = globalThis.setTimeout;
+      win.setTimeout = (fn, ms) => {
+        const t = realSetTimeout(fn, ms);
+        t.unref?.();
+        return t;
+      };
+      win.matchMedia = () => ({ matches: false, addEventListener() {} });
+      const mdBody = readFileSync(join(outDir, 'index.md'), 'utf8');
+      win.fetch = async (url) => {
+        if (String(url).endsWith('index.md')) return { ok: true, text: async () => mdBody };
+        return { ok: true, json: async () => [] };
+      };
+
+      let mountCountA = 0;
+      let cleanedUpA = 0;
+      let disconnectedStrip = 0;
+      let closedCtxMenu = 0;
+      let lastToast = null;
+      let failIndexOnce = true;
+      win.fetch = async (url) => {
+        if (String(url).endsWith('index.md')) return { ok: true, text: async () => mdBody };
+        if (String(url).endsWith('bad.md')) return { ok: false, status: 404 };
+        if (failIndexOnce) {
+          failIndexOnce = false;
+          throw new Error('transient rebuild');
+        }
+        return {
+          ok: true,
+          json: async () => [
+            { title: 'Alpha', section: 'Getting Started', route: '/', hash: '' },
+            { title: 'Beta', section: 'Sidecar SDK', route: '/sdk/rpc/', hash: '#call-ls-rpc' },
+          ],
+        };
+      };
+      win.AgyUI = {
+        closeContextMenu: () => {
+          closedCtxMenu += 1;
+        },
+        showToast: (msg, opts) => {
+          lastToast = { msg, opts };
+        },
+      };
+      const ctx = {
+        window: win,
+        document: doc,
+        navigator: mockNav,
+        HTMLElement: win.HTMLElement,
+        HTMLDialogElement: win.HTMLDialogElement || class {},
+        CustomEvent: win.CustomEvent,
+        Event: win.Event,
+        URL,
+        URLSearchParams,
+        setTimeout: win.setTimeout,
+        clearTimeout,
+        fetch: win.fetch,
+      };
+      vm.runInNewContext(readFileSync(join(outDir, 'assets', 'themes.js'), 'utf8'), ctx);
+      for (const s of doc.querySelectorAll('script:not([src])')) vm.runInNewContext(s.textContent, ctx);
+
+      // Pre-paint inline sidebar bootstrap must apply sessionStorage BEFORE deferred docs-client.js runs
+      assert.equal(
+        doc.querySelector('.docs-sidebar [data-nav-group="sidecar-sdk"] [data-nav-toggle]').getAttribute('aria-expanded'),
+        'true',
+        'pre-paint inline bootstrap restores saved sessionStorage nav state before deferred scripts'
+      );
+      assert.equal(doc.querySelector('.docs-sidebar').scrollTop, 140, 'pre-paint inline bootstrap restores scrollTop');
+
+      win.AgyDocsDemos = {
+        'demo-a': (el) => {
+          mountCountA += 1;
+          const strip = doc.createElement('div');
+          strip.className = 'agy-tab-strip';
+          strip._disconnectScroll = () => {
+            disconnectedStrip += 1;
+          };
+          el.appendChild(strip);
+          el.appendChild(doc.createTextNode(`Run ${mountCountA}`));
+          return () => {
+            cleanedUpA += 1;
+          };
+        },
+        'demo-b': (el) => {
+          el.textContent = 'Run B';
+        },
+      };
+      vm.runInNewContext(readFileSync(join(outDir, 'assets', 'docs-client.js'), 'utf8'), ctx);
+
+      // Selector-injection payload in sessionStorage must NOT select tab 1
+      const syncGroupsCheck = Array.from(doc.querySelectorAll('[data-sync-key="kind"]'));
+      assert.equal(syncGroupsCheck[0].querySelector('[data-snippet-tab="1"]').getAttribute('aria-selected'), 'false');
+
+      // 1. Multi-demo page starts collapsed; Expand code + beforematch + Reset work
+      const cardA = doc.getElementById('demo-a');
+      const codeBodyA = cardA.querySelector('[data-demo-code-body]');
+      const toggleBtnA = cardA.querySelector('[data-demo-code-toggle]');
+      assert.equal(codeBodyA.getAttribute('hidden'), 'until-found');
+      assert.equal(toggleBtnA.getAttribute('aria-expanded'), 'false');
+      toggleBtnA.click();
+      assert.equal(codeBodyA.hasAttribute('hidden'), false);
+      assert.equal(toggleBtnA.getAttribute('aria-expanded'), 'true');
+      assert.equal(toggleBtnA.textContent, 'Collapse code');
+      toggleBtnA.click();
+      assert.equal(codeBodyA.getAttribute('hidden'), 'until-found');
+
+      // beforematch (Ctrl+F) expands collapsed demo code automatically
+      codeBodyA.dispatchEvent(new win.Event('beforematch', { bubbles: true }));
+      assert.equal(codeBodyA.hasAttribute('hidden'), false);
+      assert.equal(toggleBtnA.getAttribute('aria-expanded'), 'true');
+
+      // Reset demo invokes cleanup, disconnects plain-div tab strip observers, closes context menu, and re-mounts
+      const stageA = cardA.querySelector('[data-demo-mount="demo-a"]');
+      cardA.querySelector('[data-demo-reset="demo-a"]').click();
+      assert.equal(cleanedUpA, 1, 'Reset calls demo cleanup callback');
+      assert.equal(disconnectedStrip, 1, 'Reset calls _disconnectScroll on inner .agy-tab-strip');
+      assert.equal(closedCtxMenu, 1, 'Reset closes any open context menu');
+      assert.match(stageA.textContent, /Run 2/);
+
+      // 2. Synced code-tabs update all matching syncKey blocks + Copy payload
+      const syncGroups = Array.from(doc.querySelectorAll('[data-sync-key="kind"]'));
+      assert.equal(syncGroups.length, 2);
+      syncGroups[0].querySelector('[data-sync-id="plugin"]').click();
+      assert.equal(syncGroups[1].querySelector('[data-sync-id="plugin"]').getAttribute('aria-selected'), 'true');
+      assert.equal(
+        decodeURIComponent(syncGroups[1].querySelector('[data-snippet-copy]').getAttribute('data-raw-code')),
+        'cmd-plugin-2'
+      );
+
+      // 3. Copy Markdown fetches ./index.md and writes to clipboard; error surfaces error toast
+      const copyMdBtn = doc.querySelector('[data-copy-page-md]');
+      copyMdBtn.click();
+      await new Promise((r) => realSetTimeout(r, 15));
+      assert.match(copied, /# Quick Start/);
+      assert.equal(copyMdBtn.textContent, 'Copied');
+
+      copyMdBtn._cachedMd = '';
+      copyMdBtn.setAttribute('data-copy-page-md', './bad.md');
+      copyMdBtn.click();
+      await new Promise((r) => realSetTimeout(r, 15));
+      assert.equal(Boolean(lastToast?.opts?.error), true, 'failed Copy Markdown shows error toast');
+
+      // Search retries after transient fetch failure and omits role="presentation" on group labels
+      await win.AgyDocsClient.openSearch(); // 1st call fails transiently
+      await win.AgyDocsClient.openSearch(); // 2nd call must retry and succeed
+      const resultsHtml = doc.querySelector('[data-docs-search-results]').innerHTML;
+      assert.match(resultsHtml, /Alpha/);
+      assert.doesNotMatch(resultsHtml, /role="presentation"/);
+
+      // 4. Collapsible sidebar toggles desktop + drawer in sync and persists in sessionStorage
+      const sdkToggle = doc.querySelector('.docs-sidebar [data-nav-group="sidecar-sdk"] [data-nav-toggle]');
+      const drawerSdkToggle = doc.querySelector('#docs-mobile-drawer [data-nav-group="sidecar-sdk"] [data-nav-toggle]');
+      assert.equal(sdkToggle.getAttribute('aria-expanded'), 'true');
+      sdkToggle.click();
+      assert.equal(sdkToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(drawerSdkToggle.getAttribute('aria-expanded'), 'false');
+      assert.match(sessionMap.get('agy-docs-nav-groups') || '', /"sidecar-sdk":false/);
+
+      // 5. Changing drawer theme select syncs header theme select
+      const selects = Array.from(doc.querySelectorAll('[data-docs-theme-select]'));
+      assert.equal(selects.length, 2);
+      for (const opt of selects[1].querySelectorAll('option')) {
+        if (opt.getAttribute('value') === 'light::Solarized Light') opt.setAttribute('selected', '');
+        else opt.removeAttribute('selected');
+      }
+      selects[1].dispatchEvent(new win.Event('change', { bubbles: true }));
+      assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
+      assert.equal(selects[0].value, 'light::Solarized Light');
+    } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
   });

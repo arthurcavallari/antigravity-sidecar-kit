@@ -28,7 +28,7 @@ export default {
       <button type="button" class="agy-btn agy-btn-xs">Inspect</button>
     </div>
   </div>
-  <div class="agy-card-desc">Lists sidecars from the registry and scans them before install.</div>
+  <div class="agy-card-desc">Lists sidecars from the registry and scans them.</div>
   <div class="agy-card-meta"><span>v1.4.2</span><span>•</span><span>PID 28410</span></div>
 </article>`,
         },
