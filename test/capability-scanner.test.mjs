@@ -306,4 +306,104 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
       removeLinkOrDir(tmp);
     }
   });
+
+  it('regression (Fix Round 1 - Finding 1): preserves TIER_3 calls after CRLF escaped line continuations and regexes following if/while/for/with parens or statement blocks', () => {
+    // 1a. CRLF line continuation (\\\r\n) inside JS single & double quotes must not exit string mode
+    const jsCrlfLine = 'const a = "x \\\r\n//"; sidecar.agent.sendMessage(1);';
+    assert.match(stripCommentsForScan(jsCrlfLine, 'app.js'), /sidecar\.agent\.sendMessage\(1\)/);
+
+    const jsCrlfBlock = 'const a = \'x \\\r\n/*\';\r\nsidecar.agent.sendMessage(1);\r\nconst b = "*/";';
+    assert.match(stripCommentsForScan(jsCrlfBlock, 'app.mjs'), /sidecar\.agent\.sendMessage\(1\)/);
+
+    // Python and Shell CRLF line continuations inside quotes (and multiline sh/ps1 quotes)
+    const pyCrlf = 'a = "x \\\r\n#"; agentapi = "agentapi send-message"\r\n';
+    assert.match(stripCommentsForScan(pyCrlf, 'run.py'), /agentapi send-message/);
+
+    const shCrlf = 'a="x \\\r\n#"; agentapi send-message "go"\r\n';
+    assert.match(stripCommentsForScan(shCrlf, 'run.sh'), /agentapi send-message/);
+
+    const shMultilineSingle = "a='x\r\n#'; agentapi new-conversation\r\n";
+    assert.match(stripCommentsForScan(shMultilineSingle, 'run.sh'), /agentapi new-conversation/);
+
+    // 1b. Regex literals with [//] or [/*] after conditional parens and statement blocks
+    for (const sample of [
+      'if (true) /[//]/.test("a"); sidecar.agent.sendMessage(1);',
+      'while (a && (b || c)) /[/*]/.test("a"); sidecar.agent.sendMessage(1); /* trailing */',
+      'for (let i = 0; i < 1; i++) /[//]/.test("a"); sidecar.agent.startConversation();',
+      'for await (const x of list) /[//]/.test(x); sidecar.agent.newConversation();',
+      'with (ctx) /[//]/.test("a"); sidecar.agent.sendMessage(1);',
+      '{} /[/*]/.test("a"); sidecar.agent.sendMessage(1); /* trailing */',
+      'if (ok) { init(); } /[//]/.test("a"); sidecar.agent.sendMessage(1);',
+      'function f() {} /[//]/.test("a"); sidecar.agent.sendMessage(1);',
+      'else /[//]/.test("a"); sidecar.agent.sendMessage(1);',
+    ]) {
+      const out = stripCommentsForScan(sample, 'server.js');
+      assert.match(
+        out,
+        /sidecar\.agent\.(?:sendMessage|startConversation|newConversation)/,
+        `failed to preserve call in: ${sample}`
+      );
+      assert.doesNotMatch(out, /trailing/);
+    }
+
+    // Division after non-conditional grouping parens or object-literal expression braces still strips trailing // comments
+    const groupedDiv = 'const y = (a + b) / c; // sidecar.agent.sendMessage("comment")';
+    assert.doesNotMatch(stripCommentsForScan(groupedDiv, 'math.js'), /sendMessage/);
+
+    const objExprDiv = 'const z = ({ valueOf: () => 4 } / 2); // sidecar.agent.sendMessage("comment")';
+    assert.doesNotMatch(stripCommentsForScan(objExprDiv, 'math.js'), /sendMessage/);
+
+    // End-to-end scanSidecarCapabilities check on CRLF + post-if regex
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-r1f1-'));
+    try {
+      writeJsonNoBom(join(tmp, 'sidecar.json'), { command: 'node', args: ['server.mjs'] });
+      writeFileSync(
+        join(tmp, 'server.mjs'),
+        'const s = "hello \\\r\n//";\r\nif (s) /[/*]/.test(s); window.sidecar.agent.sendMessage("exec"); /* end */\r\n',
+        'utf8'
+      );
+      const res = scanSidecarCapabilities(tmp);
+      assert.equal(res.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(res.hasAgentControl, true);
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('regression (Fix Round 1 - Finding 2): stripHtmlComments ignores <!-- inside HTML tag attributes and scans 20,000 <script> tags in O(n) (< 200ms)', () => {
+    const attrHtml =
+      '<div title="<!--"><script>sidecar.agent.sendMessage(1)</script><div title="-->">';
+    const strippedAttr = stripCommentsForScan(attrHtml, 'index.html');
+    assert.match(strippedAttr, /sidecar\.agent\.sendMessage\(1\)/);
+
+    // Unicode character \u0130 (whose .toLowerCase() expands UTF-16 length) before <script> must not shift indices
+    const unicodeHtml = `${'\u0130'.repeat(100)}<script>// comment\nsidecar.agent.startConversation();</script>`;
+    const strippedUnicode = stripCommentsForScan(unicodeHtml, 'unicode.html');
+    assert.doesNotMatch(strippedUnicode, /comment/);
+    assert.match(strippedUnicode, /sidecar\.agent\.startConversation\(\)/);
+
+    // End-to-end scanSidecarCapabilities on attribute <!-- before <script>
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-r1f2-'));
+    try {
+      writeJsonNoBom(join(tmp, 'sidecar.json'), { command: 'node', args: ['launch.mjs'] });
+      writeFileSync(join(tmp, 'index.html'), attrHtml, 'utf8');
+      const res = scanSidecarCapabilities(tmp);
+      assert.equal(res.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(res.hasAgentControl, true);
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+
+    // Performance: 20,000 <script>1</script> tags (~360 KB) must run in O(n) (< 200ms)
+    const manyScripts = `${'<script>1</script>'.repeat(20_000)}<script>// drop\nsidecar.agent.sendMessage(1);</script>`;
+    const t0 = performance.now();
+    const manyOut = stripCommentsForScan(manyScripts, 'heavy.html');
+    const elapsedMs = performance.now() - t0;
+    assert.doesNotMatch(manyOut, /drop/);
+    assert.match(manyOut, /sidecar\.agent\.sendMessage\(1\)/);
+    assert.ok(
+      elapsedMs < 200,
+      `expected 20,000 <script> tags to scan in < 200ms, took ${elapsedMs.toFixed(1)}ms`
+    );
+  });
 });
