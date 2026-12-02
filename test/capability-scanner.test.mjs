@@ -107,7 +107,7 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
     const t0 = performance.now();
     const hostile = `${'/['.repeat(25_000)}\n"https://example.com/ok" // comment`;
     const hostileOut = stripCommentsForScan(hostile, 'app.ts');
-    assert.match(hostileOut, /https:\/\/example\.com\/ok/);
+    assert.equal(hostileOut.includes('"https://example.com/ok"'), true);
     assert.ok(performance.now() - t0 < 200, 'stripCommentsForScan must stay O(n)');
   });
 

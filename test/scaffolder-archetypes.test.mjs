@@ -884,8 +884,11 @@ describe('scaffoldProject archetypes (Task 3)', () => {
         .map((l) => l.replace(/^\*?\s+/, '').trim())
         .find((b) => b && b !== 'feat-deps');
       runGit(['checkout', prevBranch], hookEnv);
-      assert.equal(existsSync(npmLog), true, 'post-checkout must invoke npm when package.json changed');
-      assert.match(readFileSync(npmLog, 'utf8'), /ci --no-audit --no-fund/);
+      assert.match(
+        readFileSync(npmLog, 'utf8'),
+        /ci --no-audit --no-fund/,
+        'post-checkout must invoke npm when package.json changed'
+      );
 
       // Merging feat-deps triggers post-merge with package.json diff
       writeFileSync(npmLog, '', 'utf8');
