@@ -328,6 +328,8 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
 
   it('hydrates client theme/width/copy/search cleanly even when storage throws SecurityError', async () => {
     const outDir = mkdtempSync(join(tmpdir(), 'agy-docs-dom-'));
+    const prevLocal = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const prevSession = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
     try {
       buildDocsSite({ outDir, pages: SAMPLE_PAGES });
       const tabsHtml = readFileSync(join(outDir, 'components', 'tabs', 'index.html'), 'utf8');
@@ -341,8 +343,6 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
         err.name = 'SecurityError';
         throw err;
       };
-      const prevLocal = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-      const prevSession = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
       Object.defineProperty(win, 'localStorage', { configurable: true, get: securityErr });
       Object.defineProperty(win, 'sessionStorage', { configurable: true, get: securityErr });
 
