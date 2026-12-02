@@ -406,4 +406,110 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
       `expected 20,000 <script> tags to scan in < 200ms, took ${elapsedMs.toFixed(1)}ms`
     );
   });
+
+  it('regression (Fix Round 2 - Finding 1): handles TS : void and object return types, switch case:/default:/label: blocks, and ternary colons', () => {
+    for (const sample of [
+      'function f(): void { init(); }\n/[/*]/.test(s);\nsidecar.agent.sendMessage(1);\n/* end */',
+      'function f(): { a: number } { init(); }\n/[/*]/.test(s);\nsidecar.agent.sendMessage(1);\n/* end */',
+      'function f(x?: string): void { init(); }\n/[/*]/.test(s);\nsidecar.agent.sendMessage(1);\n/* end */',
+      'switch (x) { case 1: { init(); } /[/*]/.test(s); sidecar.agent.sendMessage(1); /* end */ }',
+      'switch (x) { case a ? b : c: { init(); } /[/*]/.test(s); sidecar.agent.sendMessage(1); /* end */ }',
+      'switch (x) { default: { init(); } /[/*]/.test(s); sidecar.agent.sendMessage(1); /* end */ }',
+      'label: { init(); } /[/*]/.test(s); sidecar.agent.sendMessage(1); /* end */',
+      'a?.b; c ?? d; label: { init(); } /[/*]/.test(s); sidecar.agent.sendMessage(1); /* end */',
+    ]) {
+      const out = stripCommentsForScan(sample, 'app.ts');
+      assert.match(out, /sidecar\.agent\.sendMessage\(1\)/, `failed to preserve call in: ${sample}`);
+      assert.doesNotMatch(out, /\bend\b/, `failed to strip trailing comment in: ${sample}`);
+    }
+
+    // Unary void and ternary expression branches with object literals still treat / as division
+    for (const exprSample of [
+      'const u = void { valueOf: () => 4 } / 2; // sidecar.agent.sendMessage(1)',
+      'const t = cond ? 2 : { valueOf: () => 4 } / 2; // sidecar.agent.sendMessage(1)',
+      'const tn = cond ? { a: 1 } : { valueOf: () => 4 } / 2; // sidecar.agent.sendMessage(1)',
+      'const tv = cond ? 2 : void { valueOf: () => 4 } / 2; // sidecar.agent.sendMessage(1)',
+    ]) {
+      assert.doesNotMatch(
+        stripCommentsForScan(exprSample, 'expr.ts'),
+        /sendMessage/,
+        `expected trailing comment stripped in: ${exprSample}`
+      );
+    }
+  });
+
+  it('regression (Fix Round 2 - Finding 2): handles JSX spread attributes in self-closing tags without misparsing /> as regex', () => {
+    for (const commentSample of [
+      '<Foo {...props} />; // sidecar.agent.sendMessage(1)',
+      '<Foo {.../* c */props} />; // sidecar.agent.sendMessage(1)',
+      '<Foo a={1} {...props} />; // sidecar.agent.sendMessage(1)',
+    ]) {
+      const out = stripCommentsForScan(commentSample, 'View.tsx');
+      assert.doesNotMatch(out, /sendMessage/, `expected // comment stripped in: ${commentSample}`);
+      assert.doesNotMatch(out, /\bc\b/, `expected inline comment stripped in: ${commentSample}`);
+    }
+
+    for (const execSample of [
+      '<Foo {...props} />; const r = /[/*]/;\nsidecar.agent.sendMessage(1);\n/* end */',
+      '<Foo {.../* c */props} />; const r = /[/*]/;\nsidecar.agent.sendMessage(1);\n/* end */',
+      '<Foo a={1} {...props} />; const r = /[/*]/;\nsidecar.agent.sendMessage(1);\n/* end */',
+    ]) {
+      const out = stripCommentsForScan(execSample, 'View.tsx');
+      assert.match(out, /sidecar\.agent\.sendMessage\(1\)/, `failed to preserve call in: ${execSample}`);
+      assert.doesNotMatch(out, /\bend\b/, `failed to strip trailing comment in: ${execSample}`);
+    }
+
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-r2f2-'));
+    try {
+      writeJsonNoBom(join(tmp, 'sidecar.json'), { command: 'node', args: ['launch.mjs'] });
+      writeFileSync(
+        join(tmp, 'View.tsx'),
+        'export function render(props: Record<string, unknown>): void { switch (props.k) { case 1: { init(); } /[/*]/.test("a"); } }\nconst el = <Foo {...props} />; const r = /[/*]/;\nsidecar.agent.sendMessage(1);\n/* end */\n',
+        'utf8'
+      );
+      const res = scanSidecarCapabilities(tmp);
+      assert.equal(res.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(res.hasAgentControl, true);
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('regression (Fix Round 2 - Finding 3): enforces WHATWG HTML5 attribute quote rules and RCDATA/rawtext element bodies', () => {
+    for (const htmlSample of [
+      '<div a=b"></div><div b="><!--"><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<div "="><div b="><!--"><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      "<div a = '><!--' ><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->",
+    ]) {
+      const out = stripCommentsForScan(htmlSample, 'index.html');
+      assert.match(out, /sidecar\.agent\.sendMessage\(1\)/, `failed to preserve script in: ${htmlSample}`);
+      assert.doesNotMatch(out, /trailing/, `failed to strip trailing HTML comment in: ${htmlSample}`);
+    }
+
+    for (const tag of ['textarea', 'title', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'TEXTAREA']) {
+      const rawHtml = `<${tag}><!--</${tag}><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->`;
+      const out = stripCommentsForScan(rawHtml, 'raw.html');
+      assert.match(out, /sidecar\.agent\.sendMessage\(1\)/, `failed on rawtext/RCDATA tag <${tag}>`);
+      assert.doesNotMatch(out, /trailing/);
+    }
+
+    // Self-closing <textarea /> must not swallow subsequent HTML comments
+    const selfClosingRaw = '<textarea /><!-- sidecar.agent.sendMessage(1) -->';
+    assert.doesNotMatch(stripCommentsForScan(selfClosingRaw, 'self.html'), /sendMessage/);
+
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-r2f3-'));
+    try {
+      writeJsonNoBom(join(tmp, 'sidecar.json'), { command: 'node', args: ['launch.mjs'] });
+      writeFileSync(
+        join(tmp, 'index.html'),
+        '<div a=b"></div><div b="><!--"><textarea><!--</textarea><script>sidecar.agent.sendMessage(1)</script><!-- -->',
+        'utf8'
+      );
+      const res = scanSidecarCapabilities(tmp);
+      assert.equal(res.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(res.hasAgentControl, true);
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
 });
