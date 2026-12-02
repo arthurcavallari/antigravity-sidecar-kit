@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   cleanModelBadgeLabel,
   extractThinkingEffort,
+  extractVersionNumber,
   mapThinkingLevel,
   mergeModelCatalogSnapshots,
   parseAvailableModelsCatalog,
@@ -472,5 +473,121 @@ describe('antigravity-sidecar-kit/models dynamic model catalog', () => {
     assert.equal(merged.modelsBySlug['gemini-4-neon-xhigh'].thinkingLevel, 100);
     assert.equal(Boolean(merged.modelsBySlug['gemini-3.5-flash-lite'].retired), false, 'config-only merge must not falsely retire GetAvailableModels-only subagent/tiered models');
     assert.equal(Boolean(merged.modelsBySlug['gemini-4-hydrogen-sonar'].retired), false);
+  });
+
+  it('extractVersionNumber anchors on vendor/family names and tracks leavingSoonSource across avail vs config merges', () => {
+    assert.equal(extractVersionNumber('gemini-flash-preview-2'), 0);
+    assert.equal(extractVersionNumber('Gemini Flash Preview 2'), 0);
+    assert.equal(extractVersionNumber('Google Gemini 4.5 Pro'), 4.5);
+    assert.equal(extractVersionNumber('Anthropic Claude Sonnet 5.5'), 5.5);
+    assert.equal(extractVersionNumber('claude-opus-4-6 (High)'), 4.6);
+
+    // "gemini-flash-preview-2" must not be misclassified as Gemini 2.x (< 4) sunsetting fast model
+    const previewFastCat = parseAvailableModelsCatalog({
+      response: {
+        models: {
+          'gemini-3.8-flash-high': {
+            model: 'MODEL_PLACEHOLDER_M318',
+            displayName: 'Gemini 3.8 Flash (High)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 3,
+          },
+          'gemini-flash-preview-2': {
+            model: 'MODEL_PLACEHOLDER_M601',
+            displayName: 'Gemini Flash Preview 2',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 3,
+          },
+        },
+      },
+    });
+    assert.equal(previewFastCat.families.geminiFast, 'Flash Preview 2');
+
+    // 1. clientModelConfigs (config) clears stale m.tagTitle: "Leaving Soon" when c.tagTitle is omitted or ""
+    const bothParsed = parseAvailableModelsCatalog(
+      {
+        response: {
+          models: {
+            'gemini-4-neon-xhigh': {
+              model: 'MODEL_PLACEHOLDER_M535',
+              displayName: 'Gemini 4 Neon (XHigh)',
+              modelProvider: 'MODEL_PROVIDER_GOOGLE',
+              tagTitle: 'Leaving Soon',
+            },
+            'gemini-4-argon-high': {
+              model: 'MODEL_PLACEHOLDER_M417',
+              displayName: 'Gemini 4 Argon (High)',
+              modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            },
+          },
+        },
+      },
+      {
+        clientModelConfigs: [
+          {
+            modelId: 'gemini-4-neon-xhigh',
+            label: 'Gemini 4 Neon (XHigh)',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M535' },
+          },
+          {
+            modelId: 'gemini-4-argon-high',
+            label: 'Gemini 4 Argon (High)',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M417' },
+            tagTitle: 'Leaving Soon',
+          },
+        ],
+      }
+    );
+    assert.equal(bothParsed.snapshot.modelsBySlug['gemini-4-neon-xhigh'].leavingSoon, false);
+    assert.equal(bothParsed.snapshot.modelsBySlug['gemini-4-neon-xhigh'].leavingSoonSource, 'config');
+    assert.equal(bothParsed.snapshot.modelsBySlug['gemini-4-argon-high'].leavingSoon, true);
+    assert.equal(bothParsed.snapshot.modelsBySlug['gemini-4-argon-high'].leavingSoonSource, 'config');
+
+    // 2. Subsequent GetAvailableModels-only refresh (avail) with tagTitle: "New" or omitted never clobbers config's leavingSoon
+    const availOnlyRefresh = parseAvailableModelsCatalog({
+      response: {
+        defaultAgentModelId: 'gemini-4-neon-xhigh',
+        models: {
+          'gemini-4-neon-xhigh': {
+            model: 'MODEL_PLACEHOLDER_M535',
+            displayName: 'Gemini 4 Neon (XHigh)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            tagTitle: 'Leaving Soon',
+          },
+          'gemini-4-argon-high': {
+            model: 'MODEL_PLACEHOLDER_M417',
+            displayName: 'Gemini 4 Argon (High)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            tagTitle: 'New',
+          },
+        },
+      },
+    });
+    assert.equal(availOnlyRefresh.snapshot.modelsBySlug['gemini-4-argon-high'].leavingSoon, false);
+    assert.equal(availOnlyRefresh.snapshot.modelsBySlug['gemini-4-argon-high'].leavingSoonSource, 'avail');
+
+    const afterAvailMerge = mergeModelCatalogSnapshots(bothParsed.snapshot, availOnlyRefresh.snapshot);
+    assert.equal(afterAvailMerge.modelsBySlug['gemini-4-argon-high'].leavingSoon, true);
+    assert.equal(afterAvailMerge.modelsBySlug['gemini-4-argon-high'].leavingSoonSource, 'config');
+    assert.equal(afterAvailMerge.modelsBySlug['gemini-4-neon-xhigh'].leavingSoon, false);
+    assert.equal(afterAvailMerge.modelsBySlug['gemini-4-neon-xhigh'].leavingSoonSource, 'config');
+
+    // 3. Subsequent config refresh CAN clear leavingSoon on Argon
+    const configClearRefresh = parseAvailableModelsCatalog(
+      {},
+      {
+        clientModelConfigs: [
+          {
+            modelId: 'gemini-4-argon-high',
+            label: 'Gemini 4 Argon (High)',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M417' },
+            tagTitle: '',
+          },
+        ],
+      }
+    );
+    const afterConfigClear = mergeModelCatalogSnapshots(afterAvailMerge, configClearRefresh.snapshot);
+    assert.equal(afterConfigClear.modelsBySlug['gemini-4-argon-high'].leavingSoon, false);
+    assert.equal(afterConfigClear.modelsBySlug['gemini-4-argon-high'].leavingSoonSource, 'config');
   });
 });
