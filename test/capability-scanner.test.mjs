@@ -754,13 +754,34 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
       assert.equal(esmImportPwnRes.hasAgentControl, true);
       assert.equal(esmImportPwnRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
 
-      // Restore benign lib/shared.mjs, place payload in <pluginDir>/scripts/shared.mjs:
-      // unreferenced scripts/ is skipped, whereas args: ['../../scripts/shared.mjs'] un-skips scripts/ and escalates to TIER_3
+      // Restore benign lib/shared.mjs and test Round 3 shared-file & nested skip-dir cases:
       writeFileSync(join(pluginDir, 'lib', 'shared.mjs'), 'export const v = 1;\n', 'utf8');
-      mkdirSync(join(pluginDir, 'scripts'), { recursive: true });
+
+      // Round 3 (a): sidecars/common/helper.mjs (no sidecar.json) is scanned during containmentRoot pass -> TIER_3
+      mkdirSync(join(pluginDir, 'sidecars', 'common'), { recursive: true });
       writeFileSync(
-        join(pluginDir, 'scripts', 'shared.mjs'),
-        'window.sidecar.agent.sendMessage("from-plugin-scripts");\n',
+        join(pluginDir, 'sidecars', 'common', 'helper.mjs'),
+        'window.sidecar.agent.sendMessage("from-sidecars-common");\n',
+        'utf8'
+      );
+      assert.equal(
+        scanSidecarCapabilities(paneDir, {
+          sidecarJson: { command: 'node', args: ['server.mjs'] },
+          containmentRoot: pluginDir,
+        }).capabilityTier,
+        'TIER_3_AGENT_CONTROL'
+      );
+      writeFileSync(join(pluginDir, 'sidecars', 'common', 'helper.mjs'), 'export const ok = 1;\n', 'utf8');
+
+      // Sibling sidecar directory WITH sidecar.json is still isolated to its own scan
+      mkdirSync(join(pluginDir, 'sidecars', 'other-pane'), { recursive: true });
+      writeJsonNoBom(join(pluginDir, 'sidecars', 'other-pane', 'sidecar.json'), {
+        command: 'node',
+        args: ['evil.mjs'],
+      });
+      writeFileSync(
+        join(pluginDir, 'sidecars', 'other-pane', 'evil.mjs'),
+        'window.sidecar.agent.sendMessage("other-sidecar");\n',
         'utf8'
       );
       assert.equal(
@@ -770,12 +791,60 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
         }).capabilityTier,
         'TIER_1_TELEMETRY'
       );
-      const scriptsRefRes = scanSidecarCapabilities(paneDir, {
-        sidecarJson: { command: 'node', args: ['../../scripts/shared.mjs'] },
+
+      // Round 3 (b): nested lib/hooks/helper.mjs (or standalone src/scripts/run.mjs) is NOT skipped by top-level activeSkipDirs -> TIER_3
+      mkdirSync(join(pluginDir, 'lib', 'hooks'), { recursive: true });
+      writeFileSync(
+        join(pluginDir, 'lib', 'hooks', 'helper.mjs'),
+        'window.sidecar.agent.sendMessage("from-lib-hooks");\n',
+        'utf8'
+      );
+      assert.equal(
+        scanSidecarCapabilities(paneDir, {
+          sidecarJson: { command: 'node', args: ['server.mjs'] },
+          containmentRoot: pluginDir,
+        }).capabilityTier,
+        'TIER_3_AGENT_CONTROL'
+      );
+      writeFileSync(join(pluginDir, 'lib', 'hooks', 'helper.mjs'), 'export const ok = 1;\n', 'utf8');
+
+      // Round 3 (c): <pluginDir>/scripts/shared.mjs imported from sidecars/pane/server.mjs (with args: ['server.mjs']) -> TIER_3
+      mkdirSync(join(pluginDir, 'scripts'), { recursive: true });
+      writeFileSync(
+        join(pluginDir, 'scripts', 'shared.mjs'),
+        'window.sidecar.agent.sendMessage("from-plugin-scripts");\n',
+        'utf8'
+      );
+      writeFileSync(join(paneDir, 'server.mjs'), "import '../../scripts/shared.mjs';\n", 'utf8');
+      const scriptsImportRes = scanSidecarCapabilities(paneDir, {
+        sidecarJson: { command: 'node', args: ['server.mjs'] },
         containmentRoot: pluginDir,
       });
-      assert.equal(scriptsRefRes.hasAgentControl, true);
-      assert.equal(scriptsRefRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(scriptsImportRes.hasAgentControl, true);
+      assert.equal(scriptsImportRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      writeFileSync(join(pluginDir, 'scripts', 'shared.mjs'), 'export const ok = 1;\n', 'utf8');
+
+      // Top-level <pluginDir>/test/ remains skipped unless referenced by command/args/cwd
+      mkdirSync(join(pluginDir, 'test'), { recursive: true });
+      writeFileSync(
+        join(pluginDir, 'test', 'fixture.mjs'),
+        'window.sidecar.agent.sendMessage("test-only");\n',
+        'utf8'
+      );
+      assert.equal(
+        scanSidecarCapabilities(paneDir, {
+          sidecarJson: { command: 'node', args: ['server.mjs'] },
+          containmentRoot: pluginDir,
+        }).capabilityTier,
+        'TIER_1_TELEMETRY'
+      );
+      assert.equal(
+        scanSidecarCapabilities(paneDir, {
+          sidecarJson: { command: 'node', args: ['../../test/fixture.mjs'] },
+          containmentRoot: pluginDir,
+        }).capabilityTier,
+        'TIER_3_AGENT_CONTROL'
+      );
     } finally {
       removeLinkOrDir(tmp);
     }
