@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,8 +10,9 @@ import { PassThrough } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import * as kitBarrel from '../lib/index.mjs';
 import { lintPluginOrSidecar } from '../lib/manifest-validator.mjs';
-import { bundleSidecarKit } from '../lib/setup.mjs';
-import { scaffoldProject, scaffoldSidecarProject } from '../lib/scaffolder.mjs';
+import { bundleSidecarKit, removeLinkOrDir } from '../lib/setup.mjs';
+import { buildSidecarGitHooks, scaffoldProject, scaffoldSidecarProject } from '../lib/scaffolder.mjs';
+import { buildSidecarGitHooks as buildSidecarGitHooksDirect } from '../lib/scaffolder/sidecar-layers.mjs';
 
 function createLineReader(stream) {
   const rl = createInterface({ input: stream, crlfDelay: Infinity, terminal: false });
@@ -703,6 +704,179 @@ describe('scaffoldProject archetypes (Task 3)', () => {
       assert.equal(compatHtml.includes('<Logs>'), false);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('5. sidecar .githooks & smoke.test.mjs: blocks staged sidecar.json leaks while allowing unstaged live-junction workspace_uris on disk, and syncs deps on post-merge / post-checkout', () => {
+    assert.equal(buildSidecarGitHooks, buildSidecarGitHooksDirect);
+    const hooks = buildSidecarGitHooks();
+    assert.match(hooks.preCommit, /^#!\/usr\/bin\/env sh\n/);
+    assert.match(hooks.postMerge, /^#!\/usr\/bin\/env sh\n/);
+    assert.match(hooks.postCheckout, /^#!\/usr\/bin\/env sh\n/);
+    assert.match(hooks.postMerge, /git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD/);
+    assert.match(hooks.postMerge, /npm ci --no-audit --no-fund \|\| npm install --no-audit --no-fund/);
+    assert.match(hooks.postCheckout, /\[ "\$3" = "1" \]/);
+    assert.match(hooks.postCheckout, /git diff-tree -r --name-only --no-commit-id "\$1" "\$2"/);
+
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-arch-githooks-'));
+    try {
+      const repoDir = join(tmp, 'antigravity-guard');
+      scaffoldProject({
+        name: 'guard',
+        archetype: 'sidecar-ui',
+        targetDir: repoDir,
+        author: 'Jane Doe',
+      });
+      bundleSidecarKit(repoDir);
+
+      const pkg = JSON.parse(readFileSync(join(repoDir, 'package.json'), 'utf8'));
+      assert.equal(pkg.scripts.prepare, 'git config core.hooksPath .githooks || true');
+      for (const hookName of ['pre-commit', 'post-merge', 'post-checkout']) {
+        assert.equal(existsSync(join(repoDir, '.githooks', hookName)), true, `missing .githooks/${hookName}`);
+      }
+
+      execFileSync('git', ['init'], { cwd: repoDir, stdio: 'pipe' });
+      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: repoDir, stdio: 'pipe' });
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoDir, stdio: 'pipe' });
+      execFileSync('git', ['config', 'core.hooksPath', '.githooks'], { cwd: repoDir, stdio: 'pipe' });
+
+      execFileSync('git', ['add', '.'], { cwd: repoDir, stdio: 'pipe' });
+      execFileSync('git', ['commit', '-m', 'Initial clean scaffold'], { cwd: repoDir, stdio: 'pipe' });
+
+      // Simulate Antigravity Language Server writing workspace_uris to working-tree sidecar.json (UNSTAGED)
+      const scPath = join(repoDir, 'sidecar.json');
+      const cleanScRaw = readFileSync(scPath, 'utf8');
+      const dirtySc = JSON.parse(cleanScRaw);
+      dirtySc.agent_permissions = { workspace_uris: ['file:///c:/Users/alice/live-repo'] };
+      writeFileSync(scPath, `${JSON.stringify(dirtySc, null, 2)}\n`, 'utf8');
+
+      const makeTestEnv = (ciVal) => {
+        const next = { ...process.env };
+        delete next.NODE_TEST_CONTEXT;
+        if (ciVal) next.CI = ciVal;
+        else delete next.CI;
+        return next;
+      };
+
+      // 1. Unstaged dirty sidecar.json does NOT break npm test locally (!process.env.CI)
+      const localSmokeOk = spawnSync(
+        process.execPath,
+        ['--test', 'test/smoke.test.mjs'],
+        { cwd: repoDir, env: makeTestEnv(''), encoding: 'utf8' }
+      );
+      assert.equal(localSmokeOk.status, 0, localSmokeOk.stderr || localSmokeOk.stdout);
+      assert.match(localSmokeOk.stdout, /manifests pass strict validation/);
+
+      // 2. In CI (CI=true), working-tree leak DOES fail smoke.test.mjs
+      const ciSmokeFail = spawnSync(
+        process.execPath,
+        ['--test', 'test/smoke.test.mjs'],
+        { cwd: repoDir, env: makeTestEnv('true'), encoding: 'utf8' }
+      );
+      assert.notEqual(ciSmokeFail.status, 0, ciSmokeFail.stdout);
+
+      // 3. Committing an unrelated file while sidecar.json is unstaged SUCCEEDS through .githooks/pre-commit
+      writeFileSync(join(repoDir, 'README.md'), '# Updated\n', 'utf8');
+      execFileSync('git', ['add', 'README.md'], { cwd: repoDir, stdio: 'pipe' });
+      const commitUnrelated = spawnSync('git', ['commit', '-m', 'docs update'], {
+        cwd: repoDir,
+        encoding: 'utf8',
+      });
+      assert.equal(commitUnrelated.status, 0, commitUnrelated.stderr);
+
+      // 4. Staging the leaked sidecar.json BLOCKS git commit AND fails local smoke.test.mjs!
+      execFileSync('git', ['add', 'sidecar.json'], { cwd: repoDir, stdio: 'pipe' });
+      // Even if working-tree sidecar.json is restored to clean, staged index (:sidecar.json) must STILL block!
+      writeFileSync(scPath, cleanScRaw, 'utf8');
+
+      const blockedCommit = spawnSync('git', ['commit', '-m', 'accidental leak'], {
+        cwd: repoDir,
+        encoding: 'utf8',
+      });
+      assert.notEqual(blockedCommit.status, 0);
+      assert.match(
+        `${blockedCommit.stderr}\n${blockedCommit.stdout}`,
+        /Blocked commit: staged sidecar\.json contains workspace_uris or machine-local paths\. Run: git restore --staged sidecar\.json/
+      );
+
+      const stagedSmokeFail = spawnSync(
+        process.execPath,
+        ['--test', 'test/smoke.test.mjs'],
+        { cwd: repoDir, env: makeTestEnv(''), encoding: 'utf8' }
+      );
+      assert.notEqual(stagedSmokeFail.status, 0, stagedSmokeFail.stdout);
+
+      // 5. Restoring staged sidecar.json unblocks both smoke.test.mjs and git commit
+      execFileSync('git', ['restore', '--staged', 'sidecar.json'], { cwd: repoDir, stdio: 'pipe' });
+      const restoredSmokeOk = spawnSync(
+        process.execPath,
+        ['--test', 'test/smoke.test.mjs'],
+        { cwd: repoDir, env: makeTestEnv(''), encoding: 'utf8' }
+      );
+      assert.equal(restoredSmokeOk.status, 0, restoredSmokeOk.stderr || restoredSmokeOk.stdout);
+      assert.match(restoredSmokeOk.stdout, /manifests pass strict validation/);
+
+      // 6. Also block staged machine-local path in env when workspace_uris is empty
+      const envLeakSc = JSON.parse(cleanScRaw);
+      envLeakSc.env = { SECRET_CFG: 'C:\\Users\\alice\\secret.json' };
+      writeFileSync(scPath, `${JSON.stringify(envLeakSc, null, 2)}\n`, 'utf8');
+      execFileSync('git', ['add', 'sidecar.json'], { cwd: repoDir, stdio: 'pipe' });
+      writeFileSync(scPath, cleanScRaw, 'utf8');
+      const blockedEnvLeak = spawnSync('git', ['commit', '-m', 'env path leak'], {
+        cwd: repoDir,
+        encoding: 'utf8',
+      });
+      assert.notEqual(blockedEnvLeak.status, 0);
+      assert.match(
+        `${blockedEnvLeak.stderr}\n${blockedEnvLeak.stdout}`,
+        /Blocked commit: staged sidecar\.json contains workspace_uris or machine-local paths/
+      );
+      execFileSync('git', ['restore', '--staged', 'sidecar.json'], { cwd: repoDir, stdio: 'pipe' });
+
+      // 7. post-checkout runs npm ci when switching branches ($3 = 1) across a package.json change, and skips file checkouts ($3 = 0)
+      const stubBin = join(tmp, 'stub-bin');
+      const npmLog = join(tmp, 'npm-calls.log');
+      mkdirSync(stubBin, { recursive: true });
+      const npmShim = `#!/usr/bin/env sh\nprintf '%s\\n' "$*" >> "${npmLog.replace(/\\/g, '/')}"\n`;
+      writeFileSync(join(stubBin, 'npm'), npmShim, 'utf8');
+      chmodSync(join(stubBin, 'npm'), 0o755);
+      if (process.platform === 'win32') {
+        writeFileSync(
+          join(stubBin, 'npm.cmd'),
+          `@echo off\r\necho %*>> "${npmLog}"\r\n`,
+          'utf8'
+        );
+      }
+      const hookEnv = {
+        ...process.env,
+        PATH: `${stubBin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH || process.env.Path || ''}`,
+      };
+
+      execFileSync('git', ['checkout', '-b', 'feat-deps'], { cwd: repoDir, env: hookEnv, stdio: 'pipe' });
+      const updatedPkg = { ...pkg, description: 'Updated description triggering package.json diff' };
+      writeFileSync(join(repoDir, 'package.json'), `${JSON.stringify(updatedPkg, null, 2)}\n`, 'utf8');
+      execFileSync('git', ['add', 'package.json'], { cwd: repoDir, stdio: 'pipe' });
+      execFileSync('git', ['commit', '-m', 'bump pkg desc'], { cwd: repoDir, stdio: 'pipe' });
+
+      // Switching back to original branch triggers post-checkout ($3 = 1) with package.json diff
+      const prevBranch = execFileSync('git', ['branch', '--list'], { cwd: repoDir, encoding: 'utf8' })
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^\*?\s+/, '').trim())
+        .find((b) => b && b !== 'feat-deps');
+      execFileSync('git', ['checkout', prevBranch], { cwd: repoDir, env: hookEnv, stdio: 'pipe' });
+      assert.equal(existsSync(npmLog), true, 'post-checkout must invoke npm when package.json changed');
+      assert.match(readFileSync(npmLog, 'utf8'), /ci --no-audit --no-fund/);
+
+      // Merging feat-deps triggers post-merge with package.json diff
+      writeFileSync(npmLog, '', 'utf8');
+      execFileSync('git', ['merge', '--no-ff', 'feat-deps', '-m', 'merge feat-deps'], {
+        cwd: repoDir,
+        env: hookEnv,
+        stdio: 'pipe',
+      });
+      assert.match(readFileSync(npmLog, 'utf8'), /ci --no-audit --no-fund/);
+    } finally {
+      removeLinkOrDir(tmp);
     }
   });
 });
