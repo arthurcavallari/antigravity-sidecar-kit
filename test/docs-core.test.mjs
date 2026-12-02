@@ -19,6 +19,13 @@ import { startDocsDevServer } from '../scripts/dev-docs.mjs';
 import { AGY_CLIENT_JS } from '../lib/shell.mjs';
 import { attachAgyUI } from '../lib/ui.mjs';
 
+const NATIVE_SET_TIMEOUT = globalThis.setTimeout;
+const unrefTimeout = (fn, ms) => {
+  const t = NATIVE_SET_TIMEOUT(fn, ms);
+  t.unref?.();
+  return t;
+};
+
 const SAMPLE_PAGES = [
   {
     id: 'overview',
@@ -348,16 +355,6 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
           },
         },
       };
-      const realSetTimeout = globalThis.setTimeout;
-      Object.defineProperty(win, 'setTimeout', {
-        configurable: true,
-        value: (fn, ms) => {
-          const t = realSetTimeout(fn, ms);
-          t.unref?.();
-          return t;
-        },
-      });
-      Object.defineProperty(win, 'clearTimeout', { configurable: true, value: clearTimeout });
       win.matchMedia = () => ({ matches: false, addEventListener() {} });
       win.fetch = async () => ({ ok: true, json: async () => searchIdx });
 
@@ -388,7 +385,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
         Event: win.Event,
         URL,
         URLSearchParams,
-        setTimeout: win.setTimeout,
+        setTimeout: unrefTimeout,
         clearTimeout,
         fetch: win.fetch,
       };
@@ -455,7 +452,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       const copyBtn = doc.querySelector('[data-snippet-copy]');
       assert.equal(decodeURIComponent(copyBtn.getAttribute('data-raw-code')), 'const raw = "<script>alert(1)</script> & more";');
       copyBtn.click();
-      await new Promise((r) => realSetTimeout(r, 10));
+      await new Promise((r) => NATIVE_SET_TIMEOUT(r, 10));
       assert.equal(copiedText, 'const raw = "<script>alert(1)</script> & more";');
       assert.equal(copyBtn.textContent, 'Copied', 'Copy button swaps inline label to Copied');
 
@@ -463,11 +460,11 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       const resolvedHref = win.AgyDocsClient.resolveRouteHref('/sdk/rpc/', '#call-ls-rpc');
       assert.equal(resolvedHref, '../../sdk/rpc/index.html#call-ls-rpc');
       assert.equal(win.AgyDocsClient.resolveRouteHref('/', ''), '../../index.html');
+    } finally {
       if (prevLocal) Object.defineProperty(globalThis, 'localStorage', prevLocal);
       else delete globalThis.localStorage;
       if (prevSession) Object.defineProperty(globalThis, 'sessionStorage', prevSession);
       else delete globalThis.sessionStorage;
-    } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
   });
@@ -582,7 +579,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
         Event: win.Event,
         URL,
         URLSearchParams,
-        setTimeout,
+        setTimeout: unrefTimeout,
         clearTimeout,
         fetch: win.fetch,
       };
@@ -710,6 +707,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       assert.doesNotMatch(docsCss, /font-size:\s*[0-9.]+px/i);
 
       const { window: win, document: doc } = parseHTML(rootHtml);
+      const prevSession = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
       const sessionMap = new Map([
         ['agy-docs-nav-groups', JSON.stringify({ 'sidecar-sdk': true })],
         ['agy-docs-sidebar-scroll', '140'],
@@ -730,18 +728,8 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
           },
         },
       };
-      const realSetTimeout = globalThis.setTimeout;
-      win.setTimeout = (fn, ms) => {
-        const t = realSetTimeout(fn, ms);
-        t.unref?.();
-        return t;
-      };
       win.matchMedia = () => ({ matches: false, addEventListener() {} });
       const mdBody = readFileSync(join(outDir, 'index.md'), 'utf8');
-      win.fetch = async (url) => {
-        if (String(url).endsWith('index.md')) return { ok: true, text: async () => mdBody };
-        return { ok: true, json: async () => [] };
-      };
 
       let mountCountA = 0;
       let cleanedUpA = 0;
@@ -782,7 +770,7 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
         Event: win.Event,
         URL,
         URLSearchParams,
-        setTimeout: win.setTimeout,
+        setTimeout: unrefTimeout,
         clearTimeout,
         fetch: win.fetch,
       };
@@ -860,15 +848,16 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       // 3. Copy Markdown fetches ./index.md and writes to clipboard; error surfaces error toast
       const copyMdBtn = doc.querySelector('[data-copy-page-md]');
       copyMdBtn.click();
-      await new Promise((r) => realSetTimeout(r, 15));
+      await new Promise((r) => NATIVE_SET_TIMEOUT(r, 15));
       assert.match(copied, /# Quick Start/);
       assert.equal(copyMdBtn.textContent, 'Copied');
 
       copyMdBtn._cachedMd = '';
       copyMdBtn.setAttribute('data-copy-page-md', './bad.md');
       copyMdBtn.click();
-      await new Promise((r) => realSetTimeout(r, 15));
+      await new Promise((r) => NATIVE_SET_TIMEOUT(r, 15));
       assert.equal(Boolean(lastToast?.opts?.error), true, 'failed Copy Markdown shows error toast');
+      assert.equal(globalThis.setTimeout, NATIVE_SET_TIMEOUT, 'globalThis.setTimeout remains unpatched');
 
       // Search retries after transient fetch failure and omits role="presentation" on group labels
       await win.AgyDocsClient.openSearch(); // 1st call fails transiently
@@ -896,6 +885,8 @@ describe('docs core compiler, syntax highlighter, shell interactivity, and dev s
       selects[1].dispatchEvent(new win.Event('change', { bubbles: true }));
       assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
       assert.equal(selects[0].value, 'light::Solarized Light');
+      if (prevSession) Object.defineProperty(globalThis, 'sessionStorage', prevSession);
+      else delete globalThis.sessionStorage;
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
