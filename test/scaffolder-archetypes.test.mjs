@@ -14,6 +14,22 @@ import { bundleSidecarKit, removeLinkOrDir } from '../lib/setup.mjs';
 import { buildSidecarGitHooks, scaffoldProject, scaffoldSidecarProject } from '../lib/scaffolder.mjs';
 import { buildSidecarGitHooks as buildSidecarGitHooksDirect } from '../lib/scaffolder/sidecar-layers.mjs';
 
+const GIT_ENV_KEYS = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+];
+
+function makeCleanGitEnv(extra = {}) {
+  const next = { ...process.env };
+  delete next.NODE_TEST_CONTEXT;
+  for (const k of GIT_ENV_KEYS) delete next[k];
+  return { ...next, ...extra };
+}
+
 function createLineReader(stream) {
   const rl = createInterface({ input: stream, crlfDelay: Infinity, terminal: false });
   const buffered = [];
@@ -80,6 +96,7 @@ describe('scaffoldProject archetypes (Task 3)', () => {
       bundleSidecarKit(outDir);
       execFileSync(process.execPath, ['--test', join(outDir, 'test', 'smoke.test.mjs')], {
         cwd: outDir,
+        env: makeCleanGitEnv(),
         stdio: 'pipe',
       });
 
@@ -150,6 +167,7 @@ describe('scaffoldProject archetypes (Task 3)', () => {
       bundleSidecarKit(outDir);
       execFileSync(process.execPath, ['--test', join(outDir, 'test', 'smoke.test.mjs')], {
         cwd: outDir,
+        env: makeCleanGitEnv(),
         stdio: 'pipe',
       });
 
@@ -497,6 +515,7 @@ describe('scaffoldProject archetypes (Task 3)', () => {
       bundleSidecarKit(outDir);
       execFileSync(process.execPath, ['--test', join(outDir, 'test', 'smoke.test.mjs')], {
         cwd: outDir,
+        env: makeCleanGitEnv(),
         stdio: 'pipe',
       });
 
@@ -649,6 +668,7 @@ describe('scaffoldProject archetypes (Task 3)', () => {
       bundleSidecarKit(outDir);
       execFileSync(process.execPath, ['--test', join(outDir, 'test', 'smoke.test.mjs')], {
         cwd: outDir,
+        env: makeCleanGitEnv(),
         stdio: 'pipe',
       });
 
@@ -735,13 +755,20 @@ describe('scaffoldProject archetypes (Task 3)', () => {
         assert.equal(existsSync(join(repoDir, '.githooks', hookName)), true, `missing .githooks/${hookName}`);
       }
 
-      execFileSync('git', ['init'], { cwd: repoDir, stdio: 'pipe' });
-      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: repoDir, stdio: 'pipe' });
-      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoDir, stdio: 'pipe' });
-      execFileSync('git', ['config', 'core.hooksPath', '.githooks'], { cwd: repoDir, stdio: 'pipe' });
+      const gitEnv = makeCleanGitEnv();
+      const runGit = (args, env = gitEnv) =>
+        execFileSync('git', args, { cwd: repoDir, env, stdio: 'pipe' });
+      const spawnGit = (args, env = gitEnv) =>
+        spawnSync('git', args, { cwd: repoDir, env, encoding: 'utf8' });
 
-      execFileSync('git', ['add', '.'], { cwd: repoDir, stdio: 'pipe' });
-      execFileSync('git', ['commit', '-m', 'Initial clean scaffold'], { cwd: repoDir, stdio: 'pipe' });
+      runGit(['init']);
+      runGit(['config', 'commit.gpgsign', 'false']);
+      runGit(['config', 'user.name', 'Test User']);
+      runGit(['config', 'user.email', 'test@example.com']);
+      runGit(['config', 'core.hooksPath', '.githooks']);
+
+      runGit(['add', '.']);
+      runGit(['commit', '-m', 'Initial clean scaffold']);
 
       // Simulate Antigravity Language Server writing workspace_uris to working-tree sidecar.json (UNSTAGED)
       const scPath = join(repoDir, 'sidecar.json');
@@ -751,8 +778,7 @@ describe('scaffoldProject archetypes (Task 3)', () => {
       writeFileSync(scPath, `${JSON.stringify(dirtySc, null, 2)}\n`, 'utf8');
 
       const makeTestEnv = (ciVal) => {
-        const next = { ...process.env };
-        delete next.NODE_TEST_CONTEXT;
+        const next = makeCleanGitEnv();
         if (ciVal) next.CI = ciVal;
         else delete next.CI;
         return next;
@@ -777,22 +803,16 @@ describe('scaffoldProject archetypes (Task 3)', () => {
 
       // 3. Committing an unrelated file while sidecar.json is unstaged SUCCEEDS through .githooks/pre-commit
       writeFileSync(join(repoDir, 'README.md'), '# Updated\n', 'utf8');
-      execFileSync('git', ['add', 'README.md'], { cwd: repoDir, stdio: 'pipe' });
-      const commitUnrelated = spawnSync('git', ['commit', '-m', 'docs update'], {
-        cwd: repoDir,
-        encoding: 'utf8',
-      });
+      runGit(['add', 'README.md']);
+      const commitUnrelated = spawnGit(['commit', '-m', 'docs update']);
       assert.equal(commitUnrelated.status, 0, commitUnrelated.stderr);
 
       // 4. Staging the leaked sidecar.json BLOCKS git commit AND fails local smoke.test.mjs!
-      execFileSync('git', ['add', 'sidecar.json'], { cwd: repoDir, stdio: 'pipe' });
+      runGit(['add', 'sidecar.json']);
       // Even if working-tree sidecar.json is restored to clean, staged index (:sidecar.json) must STILL block!
       writeFileSync(scPath, cleanScRaw, 'utf8');
 
-      const blockedCommit = spawnSync('git', ['commit', '-m', 'accidental leak'], {
-        cwd: repoDir,
-        encoding: 'utf8',
-      });
+      const blockedCommit = spawnGit(['commit', '-m', 'accidental leak']);
       assert.notEqual(blockedCommit.status, 0);
       assert.match(
         `${blockedCommit.stderr}\n${blockedCommit.stdout}`,
@@ -807,7 +827,7 @@ describe('scaffoldProject archetypes (Task 3)', () => {
       assert.notEqual(stagedSmokeFail.status, 0, stagedSmokeFail.stdout);
 
       // 5. Restoring staged sidecar.json unblocks both smoke.test.mjs and git commit
-      execFileSync('git', ['restore', '--staged', 'sidecar.json'], { cwd: repoDir, stdio: 'pipe' });
+      runGit(['restore', '--staged', 'sidecar.json']);
       const restoredSmokeOk = spawnSync(
         process.execPath,
         ['--test', 'test/smoke.test.mjs'],
@@ -820,18 +840,15 @@ describe('scaffoldProject archetypes (Task 3)', () => {
       const envLeakSc = JSON.parse(cleanScRaw);
       envLeakSc.env = { SECRET_CFG: 'C:\\Users\\alice\\secret.json' };
       writeFileSync(scPath, `${JSON.stringify(envLeakSc, null, 2)}\n`, 'utf8');
-      execFileSync('git', ['add', 'sidecar.json'], { cwd: repoDir, stdio: 'pipe' });
+      runGit(['add', 'sidecar.json']);
       writeFileSync(scPath, cleanScRaw, 'utf8');
-      const blockedEnvLeak = spawnSync('git', ['commit', '-m', 'env path leak'], {
-        cwd: repoDir,
-        encoding: 'utf8',
-      });
+      const blockedEnvLeak = spawnGit(['commit', '-m', 'env path leak']);
       assert.notEqual(blockedEnvLeak.status, 0);
       assert.match(
         `${blockedEnvLeak.stderr}\n${blockedEnvLeak.stdout}`,
         /Blocked commit: staged sidecar\.json contains workspace_uris or machine-local paths/
       );
-      execFileSync('git', ['restore', '--staged', 'sidecar.json'], { cwd: repoDir, stdio: 'pipe' });
+      runGit(['restore', '--staged', 'sidecar.json']);
 
       // 7. post-checkout runs npm ci when switching branches ($3 = 1) across a package.json change, and skips file checkouts ($3 = 0)
       const stubBin = join(tmp, 'stub-bin');
@@ -847,33 +864,32 @@ describe('scaffoldProject archetypes (Task 3)', () => {
           'utf8'
         );
       }
-      const hookEnv = {
-        ...process.env,
+      const hookEnv = makeCleanGitEnv({
         PATH: `${stubBin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH || process.env.Path || ''}`,
-      };
+      });
 
-      execFileSync('git', ['checkout', '-b', 'feat-deps'], { cwd: repoDir, env: hookEnv, stdio: 'pipe' });
+      runGit(['checkout', '-b', 'feat-deps'], hookEnv);
       const updatedPkg = { ...pkg, description: 'Updated description triggering package.json diff' };
       writeFileSync(join(repoDir, 'package.json'), `${JSON.stringify(updatedPkg, null, 2)}\n`, 'utf8');
-      execFileSync('git', ['add', 'package.json'], { cwd: repoDir, stdio: 'pipe' });
-      execFileSync('git', ['commit', '-m', 'bump pkg desc'], { cwd: repoDir, stdio: 'pipe' });
+      runGit(['add', 'package.json']);
+      runGit(['commit', '-m', 'bump pkg desc']);
 
       // Switching back to original branch triggers post-checkout ($3 = 1) with package.json diff
-      const prevBranch = execFileSync('git', ['branch', '--list'], { cwd: repoDir, encoding: 'utf8' })
+      const prevBranch = execFileSync('git', ['branch', '--list'], {
+        cwd: repoDir,
+        env: gitEnv,
+        encoding: 'utf8',
+      })
         .split(/\r?\n/)
         .map((l) => l.replace(/^\*?\s+/, '').trim())
         .find((b) => b && b !== 'feat-deps');
-      execFileSync('git', ['checkout', prevBranch], { cwd: repoDir, env: hookEnv, stdio: 'pipe' });
+      runGit(['checkout', prevBranch], hookEnv);
       assert.equal(existsSync(npmLog), true, 'post-checkout must invoke npm when package.json changed');
       assert.match(readFileSync(npmLog, 'utf8'), /ci --no-audit --no-fund/);
 
       // Merging feat-deps triggers post-merge with package.json diff
       writeFileSync(npmLog, '', 'utf8');
-      execFileSync('git', ['merge', '--no-ff', 'feat-deps', '-m', 'merge feat-deps'], {
-        cwd: repoDir,
-        env: hookEnv,
-        stdio: 'pipe',
-      });
+      runGit(['merge', '--no-ff', 'feat-deps', '-m', 'merge feat-deps'], hookEnv);
       assert.match(readFileSync(npmLog, 'utf8'), /ci --no-audit --no-fund/);
     } finally {
       removeLinkOrDir(tmp);

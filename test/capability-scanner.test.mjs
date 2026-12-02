@@ -585,4 +585,145 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
       removeLinkOrDir(tmp);
     }
   });
+
+  it('regression (Final Audit #1, #2, #3a): handles CR/U+2028/U+2029 line terminators, HTML5 --!> comment closers, arbitrary skip-dir entrypoints, and containmentRoot boundaries', () => {
+    // Important #1a: ECMA-262 §12.3 line terminators (\r, \u2028, \u2029) end //, <!--, and line-start --> JS comments
+    for (const jsLineSample of [
+      '// c\rsidecar.agent.sendMessage(1);',
+      '// c\u2028sidecar.agent.sendMessage(1);',
+      '// c\u2029sidecar.agent.sendMessage(1);',
+      '<!-- c\rsidecar.agent.sendMessage(1);',
+      '<!-- c\u2028sidecar.agent.sendMessage(1);',
+      'const x = 1;\r--> c\rsidecar.agent.sendMessage(1);',
+      'const x = 1;\u2028--> c\u2028sidecar.agent.sendMessage(1);',
+      '<Foo {...// c\u2028props} />; const r = /[/*]/;\u2028sidecar.agent.sendMessage(1);\u2028/* trailing */',
+    ]) {
+      const out = stripCommentsForScan(jsLineSample, 'app.mjs');
+      assert.match(
+        out,
+        /sidecar\.agent\.sendMessage\(1\)/,
+        `expected call preserved after CR/LS/PS line terminator in: ${JSON.stringify(jsLineSample)}`
+      );
+      assert.doesNotMatch(out, /trailing/);
+    }
+
+    // Important #1b: CR line terminators end # comments in Python, Shell, and PowerShell
+    assert.match(stripCommentsForScan('# c\ragentapi send-message "py"\r', 'w.py'), /agentapi send-message/);
+    assert.match(stripCommentsForScan('# c\ragentapi send-message "sh"\r', 'w.sh'), /agentapi send-message/);
+    assert.match(stripCommentsForScan('# c\ragentapi send-message "ps1"\r', 'w.ps1'), /agentapi send-message/);
+
+    // Important #1c: WHATWG HTML5 §13.2.5.49-50 --!> closes comments without swallowing following <script>
+    for (const bangHtml of [
+      '<!-- --!><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<!----!><script>sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+      '<!-- a --!><script>// c\u2028sidecar.agent.sendMessage(1)</script><!-- trailing -->',
+    ]) {
+      const out = stripCommentsForScan(bangHtml, 'index.html');
+      assert.match(out, /sidecar\.agent\.sendMessage\(1\)/, `expected <script> preserved in: ${bangHtml}`);
+      assert.doesNotMatch(out, /trailing/);
+    }
+    // Abrupt <!--!> and <!---!> do NOT enter CommentEndState in WHATWG §13.2.5.45-46
+    assert.doesNotMatch(
+      stripCommentsForScan('<!--!><script>sidecar.agent.sendMessage(1)</script>-->', 'index.html'),
+      /sendMessage/
+    );
+    assert.doesNotMatch(
+      stripCommentsForScan('<!---!><script>sidecar.agent.sendMessage(1)</script>-->', 'index.html'),
+      /sendMessage/
+    );
+
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-final-'));
+    try {
+      // Important #2: referencing test/server.mjs or coverage/index.mjs un-skips that directory
+      const testEntryDir = join(tmp, 'test-entry');
+      mkdirSync(join(testEntryDir, 'test'), { recursive: true });
+      writeJsonNoBom(join(testEntryDir, 'sidecar.json'), {
+        command: 'node',
+        args: ['test/server.mjs'],
+      });
+      writeFileSync(
+        join(testEntryDir, 'test', 'server.mjs'),
+        'window.sidecar.agent.sendMessage("from-test-entry");\n',
+        'utf8'
+      );
+      assert.equal(scanSidecarCapabilities(testEntryDir).capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      const covEntryDir = join(tmp, 'cov-entry');
+      mkdirSync(join(covEntryDir, 'coverage'), { recursive: true });
+      writeJsonNoBom(join(covEntryDir, 'sidecar.json'), {
+        command: 'node',
+        args: ['./coverage/index.mjs'],
+      });
+      writeFileSync(
+        join(covEntryDir, 'coverage', 'index.mjs'),
+        "import { execFile } from 'node:child_process';\nvoid execFile;\n",
+        'utf8'
+      );
+      const covRes = scanSidecarCapabilities(covEntryDir);
+      assert.equal(covRes.hasChildProcess, true);
+      assert.equal(covRes.capabilityTier, 'TIER_2_LOCAL_TOOLING');
+
+      // Important #3a: containmentRoot allows intra-plugin relative paths & symlinks while escalating escapes outside containmentRoot (including isPluginRoot: true)
+      const pluginDir = join(tmp, 'my-plugin');
+      const paneDir = join(pluginDir, 'sidecars', 'pane');
+      const outsideDir = join(tmp, 'outside-secret');
+      mkdirSync(join(pluginDir, 'lib'), { recursive: true });
+      mkdirSync(paneDir, { recursive: true });
+      mkdirSync(outsideDir, { recursive: true });
+      writeJsonNoBom(join(pluginDir, 'plugin.json'), {
+        name: 'agy-my-plugin',
+        description: 'containment test',
+        version: '1.0.0',
+      });
+      writeFileSync(join(pluginDir, 'lib', 'shared.mjs'), 'export const v = 1;\n', 'utf8');
+      writeFileSync(join(outsideDir, 'outside.mjs'), 'export const bad = 1;\n', 'utf8');
+      symlinkSync(
+        join(pluginDir, 'lib'),
+        join(paneDir, 'linked-lib'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+      const intraManifest = {
+        command: 'node',
+        args: ['../../lib/shared.mjs'],
+      };
+      writeJsonNoBom(join(paneDir, 'sidecar.json'), intraManifest);
+
+      // Without containmentRoot, ../../lib/shared.mjs escapes paneDir -> TIER_3
+      assert.equal(scanSidecarCapabilities(paneDir).capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // With containmentRoot: pluginDir, ../../lib/shared.mjs and internal symlink stay inside pluginDir -> TIER_1 (and TIER_2 via inferPluginTier)
+      const containedRes = scanSidecarCapabilities(paneDir, {
+        sidecarJson: intraManifest,
+        containmentRoot: pluginDir,
+      });
+      assert.equal(containedRes.hasManifestAgentControl, false);
+      assert.equal(containedRes.hasAgentControl, false);
+      assert.equal(containedRes.capabilityTier, 'TIER_1_TELEMETRY');
+      assert.equal(inferPluginTier(pluginDir).tier, 'TIER_2_LOCAL_TOOLING');
+
+      // Escaping containmentRoot from embedded sidecar escalates to TIER_3
+      const escapedPaneRes = scanSidecarCapabilities(paneDir, {
+        sidecarJson: { command: 'node', args: ['../../../outside-secret/outside.mjs'] },
+        containmentRoot: pluginDir,
+      });
+      assert.equal(escapedPaneRes.hasManifestAgentControl, true);
+      assert.equal(escapedPaneRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // Root sidecar.json (isPluginRoot: true) with /usr/local/bin/daemon or ../outside escalates to TIER_3
+      for (const rootBadSc of [
+        { command: '/usr/local/bin/daemon', args: [] },
+        { command: 'node', args: ['../outside-secret/outside.mjs'] },
+      ]) {
+        const rootRes = scanSidecarCapabilities(pluginDir, {
+          sidecarJson: rootBadSc,
+          isPluginRoot: true,
+          containmentRoot: pluginDir,
+        });
+        assert.equal(rootRes.hasManifestAgentControl, true, JSON.stringify(rootBadSc));
+        assert.equal(rootRes.capabilityTier, 'TIER_3_AGENT_CONTROL', JSON.stringify(rootBadSc));
+      }
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
 });

@@ -1127,8 +1127,25 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       );
       assert.equal(called, false);
 
+      const cleanGitEnv = { ...process.env };
+      for (const k of [
+        'GIT_DIR',
+        'GIT_WORK_TREE',
+        'GIT_INDEX_FILE',
+        'GIT_COMMON_DIR',
+        'GIT_OBJECT_DIRECTORY',
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      ]) {
+        delete cleanGitEnv[k];
+      }
+
       // .git only (missing .githooks) -> false
-      execFileSync('git', ['init'], { cwd: repoDir, stdio: 'pipe' });
+      execFileSync('git', ['init'], { cwd: repoDir, env: cleanGitEnv, stdio: 'pipe' });
+      execFileSync('git', ['config', 'commit.gpgsign', 'false'], {
+        cwd: repoDir,
+        env: cleanGitEnv,
+        stdio: 'pipe',
+      });
       assert.equal(
         configureRepoGitHooks(repoDir, {
           execFn: () => {
@@ -1144,6 +1161,7 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       assert.equal(configureRepoGitHooks(repoDir), true);
       const hooksPath = execFileSync('git', ['config', '--get', 'core.hooksPath'], {
         cwd: repoDir,
+        env: cleanGitEnv,
         encoding: 'utf8',
       }).trim();
       assert.equal(hooksPath, '.githooks');
