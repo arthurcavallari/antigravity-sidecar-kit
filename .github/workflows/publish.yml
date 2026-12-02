@@ -22,6 +22,11 @@ on:
         required: false
         type: string
         default: ''
+      dry_run:
+        description: 'Bump and run the tests, then stop: nothing is pushed or published'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,24 +43,59 @@ jobs:
       release_tag: ${{ steps.release.outputs.tag }}
     permissions:
       contents: write
-      checks: write
+      actions: read
       id-token: write # required for trusted publishing and provenance
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IS_DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+      DRY_RUN: ${{ inputs.dry_run == true }}
     steps:
+      - name: Check the release token (workflow_dispatch, dry runs too)
+        if: env.IS_DISPATCH == 'true'
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "${RELEASE_TOKEN}" ]; then
+            echo "::error::The RELEASE_TOKEN secret is not set. A release pushes to main with it."
+            exit 1
+          fi
+          if ! access="$(GH_TOKEN="${RELEASE_TOKEN}" gh api "repos/${GITHUB_REPOSITORY}" --jq '"\(.permissions.push) \(.permissions.admin)"')"; then
+            echo "::error::GitHub rejected RELEASE_TOKEN. Is it expired or revoked, or not granted ${GITHUB_REPOSITORY}?"
+            exit 1
+          fi
+          case "${access}" in
+            "true true") echo "RELEASE_TOKEN works: its owner can push to ${GITHUB_REPOSITORY} and is an admin." ;;
+            "true "*) echo "::warning::RELEASE_TOKEN can push, but GitHub does not report its owner as an admin (${access})." ;;
+            *) echo "::error::RELEASE_TOKEN cannot push to ${GITHUB_REPOSITORY} (push/admin: ${access}). Give it Contents: Read and write."; exit 1 ;;
+          esac
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - name: Use an npm with trusted publishing support (>= 11.5.1)
         run: npm install -g npm@^11.5.1
+      - name: Check the tests passed on the commit being released (workflow_dispatch)
+        if: env.IS_DISPATCH == 'true'
+        run: |
+          sha="$(git rev-parse HEAD)"
+          runs="$(gh run list --workflow test.yml --commit "${sha}" --json status,conclusion)"
+          running="$(printf '%s' "${runs}" | jq '[.[] | select(.status != "completed")] | length')"
+          latest="$(printf '%s' "${runs}" | jq -r '.[0].conclusion // ""')"
+          if [ "${running}" -gt 0 ] || [ "${latest}" != "success" ]; then
+            echo "::error::The test workflow has not passed on ${sha} (running=${running}, latest=${latest:-none}). Wait for it or fix it, then run this again."
+            exit 1
+          fi
+          echo "The tests passed on ${sha}."
       - name: Bump version (workflow_dispatch) or verify tag (push)
         env:
-          EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_BUMP: ${{ inputs.bump }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+          if [ "${IS_DISPATCH}" = "true" ]; then
             if [ "${REF_NAME}" != "main" ]; then
               echo "::error::workflow_dispatch releases must run from main (got ${REF_NAME})"
               exit 1
@@ -91,10 +131,14 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run test:pack
-      - name: Commit and push release tag (workflow_dispatch)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Dry run finished
+        if: env.IS_DISPATCH == 'true' && env.DRY_RUN == 'true'
+        run: |
+          echo "Dry run: bumped to $(node -p "require('./package.json').version") and the tests passed. Nothing was pushed or published."
+      - name: Commit the release to main and push the tag (workflow_dispatch)
+        if: env.IS_DISPATCH == 'true' && env.DRY_RUN != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           version="$(node -p "require('./package.json').version")"
           git config user.name "github-actions[bot]"
@@ -102,19 +146,17 @@ jobs:
           git add package.json package-lock.json packages/create-antigravity-sidecar/package.json packages/create-agy/package.json
           git commit -m "chore(release): ${version}"
           git tag "v${version}"
-          git push origin "refs/tags/v${version}"
-          if ! git push origin HEAD:main; then
-            sha="$(git rev-parse HEAD)"
-            gh api "repos/${GITHUB_REPOSITORY}/branches/main/protection/required_status_checks/contexts" --jq '.[]' | while IFS= read -r ctx; do
-              [ -n "${ctx}" ] && gh api "repos/${GITHUB_REPOSITORY}/check-runs" -f name="${ctx}" -f head_sha="${sha}" -f status="completed" -f conclusion="success" >/dev/null
-            done
-            git push origin HEAD:main
-          fi
-      - run: npm publish --provenance --access public
+          remote="https://x-access-token:${RELEASE_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # main first, so a refused push can't leave a tag behind. The tag push starts the publish run.
+          git push "${remote}" HEAD:main
+          git push "${remote}" "refs/tags/v${version}"
+          echo "Pushed v${version} to main. The tag starts the run that publishes it."
+      - name: Publish to npm (tag push)
+        if: env.IS_DISPATCH != 'true'
+        run: npm publish --provenance --access public
       - id: release
-        name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
+        name: Create GitHub Release (tag push)
+        if: env.IS_DISPATCH != 'true'
         run: |
           version="$(node -p "require('./package.json').version")"
           tag="v${version}"
@@ -125,6 +167,7 @@ jobs:
 
   deploy-docs:
     needs: publish
+    if: needs.publish.outputs.release_tag != ''
     permissions:
       contents: read
       pages: write

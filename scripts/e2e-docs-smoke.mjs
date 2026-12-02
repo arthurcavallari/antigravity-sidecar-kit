@@ -11,7 +11,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { execFile, execSync, spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -22,6 +22,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
+import { parseNpmPackJson, runNpm } from '../lib/cli/pack-smoke.mjs';
+import { removeLinkOrDir } from '../lib/setup.mjs';
 import { PAGES } from '../site/registry.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -148,8 +150,6 @@ async function runMcpSession(appDir, env, requests) {
 }
 
 const work = mkdtempSync(join(tmpdir(), 'agy-e2e-docs-'));
-const run = (cmd, cwd, env = process.env) =>
-  execSync(cmd, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
 
 try {
   // 1. Validate all JS, JSON, and HTML snippets across all 38 docs pages
@@ -177,11 +177,20 @@ try {
     ANTIGRAVITY_SIDECAR_UI_TOKEN: 'e2e-tok-999',
   };
 
-  const [{ filename }] = JSON.parse(run(`npm pack --ignore-scripts --json --pack-destination "${work}"`, ROOT));
+  const [{ filename }] = parseNpmPackJson(
+    runNpm(['pack', '--ignore-scripts', '--json', '--pack-destination', work], {
+      cwd: ROOT,
+      env: isolatedEnv,
+    }),
+    ROOT
+  );
   const appDir = join(work, 'consumer');
   mkdirSync(join(appDir, 'ui'), { recursive: true });
   writeFileSync(join(appDir, 'package.json'), JSON.stringify({ name: 'e2e-consumer', private: true, type: 'module' }));
-  run(`npm install --ignore-scripts --no-audit --no-fund "${join(work, filename)}"`, appDir, isolatedEnv);
+  runNpm(['install', '--ignore-scripts', '--no-audit', '--no-fund', join(work, filename)], {
+    cwd: appDir,
+    env: isolatedEnv,
+  });
 
   // 3. Boot documented ui/setup + state-sync + binary-stream server & exercise live SSE + MCP + WS
   writeFileSync(join(appDir, 'ui', 'index.html'), findCodeBlock('/ui/setup/', 'ui/index.html'), 'utf8');
@@ -367,10 +376,25 @@ process.on('SIGTERM', () => { sync.stop(); app.close(() => process.exit(0)); });
   console.log('[e2e] Live starter server + <head> Onyx sync + SSE + stdio MCP (live & offline) + WebSocket OK');
 
   // 4. Scaffold plugin, run documented validator.mjs (corrupted -> 1, valid -> 0) & route-skills.mjs inside built dist/plugin
-  run(
-    'npm exec --no -- agy-kit init code-guard --archetype plugin --components skills,mcp,hooks,rules,agents --github octocat --dir code-guard -y',
-    appDir,
-    isolatedEnv
+  runNpm(
+    [
+      'exec',
+      '--no',
+      '--',
+      'agy-kit',
+      'init',
+      'code-guard',
+      '--archetype',
+      'plugin',
+      '--components',
+      'skills,mcp,hooks,rules,agents',
+      '--github',
+      'octocat',
+      '--dir',
+      'code-guard',
+      '-y',
+    ],
+    { cwd: appDir, env: isolatedEnv }
   );
   const plugDir = join(appDir, 'code-guard');
   writeFileSync(
@@ -405,7 +429,10 @@ process.on('SIGTERM', () => { sync.stop(); app.close(() => process.exit(0)); });
   assert.equal(okLint.status, 0, `validate.mjs must exit 0 on valid plugin: ${okLint.stderr}`);
 
   const builtPlugin = JSON.parse(
-    run('npm exec --no -- agy-kit build-plugin --dir code-guard --no-agy-validate --json', appDir, isolatedEnv)
+    runNpm(
+      ['exec', '--no', '--', 'agy-kit', 'build-plugin', '--dir', 'code-guard', '--no-agy-validate', '--json'],
+      { cwd: appDir, env: isolatedEnv }
+    )
   );
   assert.equal(builtPlugin.bundledKit, true);
 
@@ -446,5 +473,5 @@ process.on('SIGTERM', () => { sync.stop(); app.close(() => process.exit(0)); });
   assert.match(claudePreTool.hookSpecificOutput?.additionalContext || '', /<skill_content name="code-guard">/);
   console.log('[e2e] Built plugin validator + skill-router hook execution (Antigravity & Claude + session dedup) OK');
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  removeLinkOrDir(work);
 }

@@ -419,7 +419,7 @@ describe('lib/cli/prompts.mjs', () => {
       const yesFlag = await resolveInitOptions(
         {
           name: 'porter',
-          archetype: 'plugin',
+          archetype: 'plugin-sidecar',
           yes: true,
           ci: false,
           hideTitleBar: true,
@@ -434,7 +434,7 @@ describe('lib/cli/prompts.mjs', () => {
       );
       assert.deepEqual(yesFlag, {
         name: 'porter',
-        archetype: 'plugin',
+        archetype: 'plugin-sidecar',
         title: 'Porter',
         entrypoint: 'aux_pane',
         components: ['skills', 'mcp'],
@@ -486,14 +486,14 @@ describe('lib/cli/prompts.mjs', () => {
       const { input, output, getOutput } = createMockTty();
 
       // Nothing pre-supplied:
-      // 1. name -> 'my-plug'
-      // 2. archetype -> Down twice ('plugin')
+      // 1. archetype -> Down twice ('plugin')
+      // 2. name -> 'my-plug'
       // 3. title -> default ('My Plug')
       // (entrypoint MUST be skipped!)
       // 4. components -> pre-checked ['skills', 'mcp']; move down 3x to 'hooks' and toggle on -> ['skills', 'mcp', 'hooks']
       // 5. author -> 'Octo Cat'
       // 6. github -> '' (default)
-      input.end('my-plug\r\x1b[B\x1b[B\r\r\x1b[B\x1b[B\x1b[B \rOcto Cat\r\r');
+      input.end('\x1b[B\x1b[B\rmy-plug\r\r\x1b[B\x1b[B\x1b[B \rOcto Cat\r\r');
 
       const resolved = await resolveInitOptions(
         {},
@@ -645,6 +645,69 @@ describe('lib/cli/prompts.mjs', () => {
         hideTitleBar: false,
         force: false,
       });
+    });
+
+    it('pre-validates explicit flags before TTY prompts, rejects cross-archetype flags, erases Ctrl+U, and cancels on Ctrl+D', async () => {
+      const poisonInput = {
+        isTTY: true,
+        setRawMode() {
+          throw new Error('must fail before opening TTY prompt');
+        },
+        on() {
+          throw new Error('must fail before attaching TTY listeners');
+        },
+      };
+      const silentOutput = new PassThrough();
+      silentOutput.isTTY = true;
+
+      for (const badFlags of [
+        { pkgName: 'INVALID_UPPER' },
+        { entrypoint: 'not_a_pane' },
+        { archetype: 'plugin', components: 'invalid_comp' },
+        { github: '../bad' },
+        { name: 'app', archetype: 'sidecar-ui', components: 'hooks', yes: true },
+        { name: 'app', archetype: 'sidecar-mcp', components: 'skills', yes: true },
+        { name: 'plug', archetype: 'plugin', entrypoint: 'sidebar', yes: true },
+        { name: 'plug', archetype: 'plugin', hideTitleBar: true, yes: true },
+      ]) {
+        await assert.rejects(
+          () => resolveInitOptions(badFlags, { input: poisonInput, output: silentOutput, isTTY: true }),
+          /invalid|unknown|entrypoint|component|github|supported|plugin|sidecar/i,
+          `expected ${JSON.stringify(badFlags)} to fail upfront`
+        );
+      }
+
+      // Ctrl+U erases typed terminal characters visually
+      const ctrlUTty = createMockTty();
+      ctrlUTty.input.end('wrong\x15right\r');
+      const ctrlUVal = await promptText({
+        message: 'Title:',
+        input: ctrlUTty.input,
+        output: ctrlUTty.output,
+      });
+      assert.equal(ctrlUVal, 'right');
+      assert.equal(ctrlUTty.getOutput().includes('\b \b'.repeat(5)), true);
+
+      // Ctrl+D cancels empty promptText and selectOne with PromptCancelledError (130)
+      const ctrlDTty = createMockTty();
+      ctrlDTty.input.end('\x04');
+      await assert.rejects(
+        () => promptText({ message: 'Name:', input: ctrlDTty.input, output: ctrlDTty.output }),
+        (err) => err instanceof PromptCancelledError && err.exitCode === 130
+      );
+
+      const ctrlDSel = createMockTty();
+      ctrlDSel.input.end('\x04');
+      await assert.rejects(
+        () =>
+          selectOne({
+            message: 'Pick:',
+            options: [{ value: 'a', label: 'a' }],
+            input: ctrlDSel.input,
+            output: ctrlDSel.output,
+          }),
+        (err) => err instanceof PromptCancelledError && err.exitCode === 130
+      );
     });
   });
 });

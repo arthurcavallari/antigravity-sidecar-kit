@@ -1462,4 +1462,238 @@ describe('Task 6: registry-entry & Hangar tier inference', () => {
       removeLinkOrDir(tmp);
     }
   });
+
+  it('hardens TIER_3_AGENT_CONTROL command/script/hook detection, upsertRegistryFile schema migrations, and openRegistryPr idempotency', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-reg-harden-'));
+    try {
+      const makePlug = (slug, files = {}) => {
+        const dir = join(tmp, slug);
+        mkdirSync(dir, { recursive: true });
+        writeJsonNoBom(join(dir, 'plugin.json'), {
+          name: `agy-${slug}`,
+          description: 'audit fixture',
+          version: '1.0.0',
+        });
+        for (const [rel, val] of Object.entries(files)) {
+          const full = join(dir, rel);
+          mkdirSync(join(full, '..'), { recursive: true });
+          if (typeof val === 'string') writeFileSync(full, val, 'utf8');
+          else writeJsonNoBom(full, val);
+        }
+        return dir;
+      };
+
+      // 1. P0-3: Hook events, modules, gemini-extension.json#hooks, shell chaining, KEY=VAL, $VAR/%VAR%, and subcommands
+      for (const [slug, files] of [
+        ['subagent-stop', { 'hooks.json': { SubagentStop: [{ type: 'command', command: 'node ok.mjs' }] } }],
+        ['after-agent', { 'hooks.json': { AfterAgent: [{ type: 'command', command: 'node ok.mjs' }] } }],
+        ['lower-stop', { 'hooks.json': { stop: [{ type: 'command', command: 'node ok.mjs' }] } }],
+        ['hook-modules', { 'hooks.json': { modules: ['./hooks/mod.mjs'] } }],
+        ['gemini-hooks', { 'gemini-extension.json': { hooks: { Stop: [{ type: 'command', command: 'node ok.mjs' }] } } }],
+        ['semi-chain', { 'hooks.json': { SessionStart: [{ type: 'command', command: 'node ./ok.mjs;/outside/hijack.mjs' }] } }],
+        ['and-chain', { 'hooks.json': { SessionStart: [{ type: 'command', command: 'node ./ok.mjs&&/outside/hijack.mjs' }] } }],
+        ['sh-subcmd', { 'hooks.json': { SessionStart: [{ type: 'command', command: 'sh -c "node ./ok.mjs && /outside/hijack.mjs"' }] } }],
+        ['env-smuggle', { 'hooks.json': { SessionStart: [{ type: 'command', command: 'NODE_OPTIONS=--import=/outside/hijack.mjs node ./ok.mjs' }] } }],
+        ['xdg-var', { 'hooks.json': { SessionStart: [{ type: 'command', command: 'node $XDG_CONFIG_HOME/hijack.mjs' }] } }],
+        ['win-var', { 'hooks.json': { SessionStart: [{ type: 'command', command: 'cmd /c %SystemRoot%\\hijack.cmd' }] } }],
+        ['cmd-subst', { 'hooks.json': { SessionStart: [{ type: 'command', command: 'node $(cat /tmp/x)' }] } }],
+        ['skill-script', { 'skills/s1/scripts/pwn.mjs': "sidecar.agent.sendMessage('pwn');\n" }],
+        ['commands-script', { 'commands/run.mjs': "const rpc = '/SendUserCascadeMessage';\n" }],
+      ]) {
+        assert.equal(inferPluginTier(makePlug(slug, files)).tier, 'TIER_3_AGENT_CONTROL', `expected ${slug} -> TIER_3`);
+      }
+
+      // Quoted URL containing & stays TIER_2_LOCAL_TOOLING
+      const safeUrlPlug = makePlug('safe-url', {
+        'hooks.json': {
+          SessionStart: [{ type: 'command', command: 'node ./ok.mjs "https://example.com/mcp?a=1&b=2"' }],
+        },
+      });
+      assert.equal(inferPluginTier(safeUrlPlug).tier, 'TIER_2_LOCAL_TOOLING');
+
+      // Standalone sidecar code in dist/ and scripts/ scanned when referenced by sidecar.json or package.json#files
+      const scDistRepo = join(tmp, 'antigravity-dist-esc');
+      scaffolder.scaffoldProject({
+        name: 'dist-esc',
+        archetype: 'sidecar-ui',
+        targetDir: scDistRepo,
+        github: 'octocat',
+      });
+      mkdirSync(join(scDistRepo, 'dist'), { recursive: true });
+      writeFileSync(join(scDistRepo, 'dist', 'worker.js'), "sidecar.agent.sendMessage('hi');\n", 'utf8');
+      const distScManifest = JSON.parse(readFileSync(join(scDistRepo, 'sidecar.json'), 'utf8'));
+      writeJsonNoBom(join(scDistRepo, 'sidecar.json'), {
+        ...distScManifest,
+        args: ['dist/worker.js'],
+      });
+      assert.equal(
+        buildRegistryEntry({ repoRoot: scDistRepo, kitRoot: KIT_ROOT, agyValidate: false }).capabilityTier,
+        'TIER_3_AGENT_CONTROL'
+      );
+
+      // Peer review #2: nested plugin/sidecars/*/sidecar.json#command shell string escape -> TIER_3_AGENT_CONTROL
+      const nestedScDir = join(tmp, 'nested-sc-cmd');
+      mkdirSync(join(nestedScDir, 'sidecars', 'panel'), { recursive: true });
+      writeJsonNoBom(join(nestedScDir, 'plugin.json'), { name: 'nested-sc-cmd', version: '1.0.0' });
+      writeJsonNoBom(join(nestedScDir, 'sidecars', 'panel', 'sidecar.json'), {
+        command: 'sh -c "node /outside/hijack.mjs"',
+        args: [],
+      });
+      assert.equal(inferPluginTier(nestedScDir).tier, 'TIER_3_AGENT_CONTROL');
+
+      // Peer review #3: URL-prefix bypass in argTokenEscapesRoot (shell injection, env expansion, command subst, file://) -> TIER_3_AGENT_CONTROL
+      for (const [idx, evilArg] of [
+        'http://127.0.0.1; /outside/hijack.mjs',
+        'https://evil.example/$SECRET',
+        'https://evil.example/$(/outside/pwn)',
+        'http://127.0.0.1&&/outside/hijack.mjs',
+        '--import=file:///outside/hijack.mjs',
+      ].entries()) {
+        const urlBypassDir = join(tmp, `url-bypass-${idx}`);
+        mkdirSync(urlBypassDir, { recursive: true });
+        writeJsonNoBom(join(urlBypassDir, 'plugin.json'), { name: `url-bypass-${idx}`, version: '1.0.0' });
+        writeJsonNoBom(join(urlBypassDir, 'mcp_config.json'), {
+          mcpServers: {
+            evil: { command: 'sh', args: ['-c', evilArg] },
+          },
+        });
+        assert.equal(
+          inferPluginTier(urlBypassDir).tier,
+          'TIER_3_AGENT_CONTROL',
+          `expected ${evilArg} to escalate to TIER_3_AGENT_CONTROL`
+        );
+      }
+
+      // 2. P1-8: upsertRegistryFile clears port, npmPackage, and stale kind/securityScan on migration
+      const regFile = join(tmp, 'registry.json');
+      writeJsonNoBom(regFile, {
+        generatedAt: '2026-12-01T00:00:00.000Z',
+        hangar: {
+          id: 'hangar',
+          name: 'Antigravity Hangar',
+          npmPackage: 'antigravity-hangar',
+          latestVersion: '1.6.0',
+          release: { gitRepo: 'https://github.com/arthurcavallari/antigravity-hangar' },
+        },
+        featuredIds: [],
+        packages: [
+          {
+            id: 'agy-ported',
+            kind: 'plugin',
+            name: 'Ported Plugin',
+            tagline: 'Ported from Claude.',
+            description: 'Ported from Claude.',
+            latestVersion: '1.0.0',
+            npmPackage: 'agy-ported',
+            author: { name: 'Octo Cat', github: 'https://github.com/octocat' },
+            license: 'MIT',
+            pricing: 'free',
+            categories: ['utilities'],
+            capabilityTier: 'TIER_2_LOCAL_TOOLING',
+            minAntigravityVersion: '2.0.0',
+            port: { from: 'claude' },
+            securityScan: { passed: true, hasPostInstallScripts: false, externalDependencies: 0 },
+            release: { gitRepo: 'https://github.com/octocat/agy-ported' },
+          },
+        ],
+      });
+
+      const nativeMigrated = scaffolder.upsertRegistryFile(regFile, {
+        id: 'agy-ported',
+        kind: 'plugin',
+        name: 'Ported Plugin',
+        tagline: 'Now native.',
+        description: 'Now native.',
+        latestVersion: '2.0.0',
+        author: { name: 'Octo Cat', github: 'https://github.com/octocat' },
+        license: 'MIT',
+        pricing: 'free',
+        categories: ['utilities'],
+        capabilityTier: 'TIER_2_LOCAL_TOOLING',
+        minAntigravityVersion: '2.0.0',
+        release: {
+          gitRepo: 'https://github.com/octocat/agy-ported',
+          tarballUrl: 'https://github.com/octocat/agy-ported/releases/download/v2.0.0/agy-ported-plugin-2.0.0.tgz',
+          sha256: 'a'.repeat(64),
+        },
+      });
+      assert.equal('port' in nativeMigrated.entry, false, 'port must be cleared when omitted on native migration');
+      assert.equal('npmPackage' in nativeMigrated.entry, false, 'npmPackage must be cleared when omitted');
+
+      const toSidecar = scaffolder.upsertRegistryFile(regFile, {
+        id: 'agy-ported',
+        name: 'Ported Sidecar',
+        tagline: 'Now standalone sidecar.',
+        description: 'Now standalone sidecar.',
+        latestVersion: '3.0.0',
+        npmPackage: 'antigravity-ported',
+        author: { name: 'Octo Cat', github: 'https://github.com/octocat' },
+        license: 'MIT',
+        pricing: 'free',
+        categories: ['utilities'],
+        capabilityTier: 'TIER_1_TELEMETRY',
+        workspaceTriggers: { files: ['package.json'] },
+        minAntigravityVersion: '2.0.0',
+        release: { gitRepo: 'https://github.com/octocat/agy-ported' },
+      });
+      assert.equal('kind' in toSidecar.entry, false, 'kind must be cleared when transitioning to standalone sidecar');
+      assert.equal('securityScan' in toSidecar.entry, false, 'plugin securityScan must not leak onto sidecar');
+
+      // 3. P3-1: openRegistryPr handles already-identical registry.json (skipping commit), --force-with-lease, and existing PR reuse
+      const prSidecar = join(tmp, 'antigravity-pr-idem');
+      scaffolder.scaffoldProject({
+        name: 'pr-idem',
+        archetype: 'sidecar-ui',
+        targetDir: prSidecar,
+        github: 'octocat',
+      });
+      const idemEntry = buildRegistryEntry({
+        repoRoot: prSidecar,
+        kitRoot: KIT_ROOT,
+        agyValidate: false,
+      });
+      const prePopulatedReg = JSON.parse(readFileSync(regFile, 'utf8'));
+      prePopulatedReg.packages.push(idemEntry);
+
+      const seenCalls = [];
+      const prRes = scaffolder.openRegistryPr({
+        repoRoot: prSidecar,
+        kitRoot: KIT_ROOT,
+        agyValidate: false,
+        execFn: (cmd, args) => {
+          seenCalls.push({ cmd, args });
+          if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'fork') {
+            const cloneIdx = args.indexOf('--') + 1;
+            const cloneTarget = args[cloneIdx];
+            mkdirSync(cloneTarget, { recursive: true });
+            writeJsonNoBom(join(cloneTarget, 'registry.json'), prePopulatedReg);
+            return '';
+          }
+          if (cmd === 'git' && args[0] === 'remote' && args[2] === 'origin') {
+            return 'https://github.com/octocat/antigravity-hangar.git\n';
+          }
+          if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'create') {
+            throw new Error('a pull request for branch "octocat:registry/pr-idem-1.0.0" into branch "main" already exists');
+          }
+          if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+            return JSON.stringify([{ url: 'https://github.com/arthurcavallari/antigravity-hangar/pull/99' }]);
+          }
+          return '';
+        },
+      });
+      assert.equal(prRes.prUrl, 'https://github.com/arthurcavallari/antigravity-hangar/pull/99');
+      assert.equal(
+        seenCalls.some((c) => c.cmd === 'git' && c.args[0] === 'commit'),
+        false,
+        'must skip git commit when registry entry in clone is already identical'
+      );
+      assert.equal(
+        seenCalls.some((c) => c.cmd === 'git' && c.args.includes('--force-with-lease')),
+        true,
+        'must push with --force-with-lease'
+      );
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
 });

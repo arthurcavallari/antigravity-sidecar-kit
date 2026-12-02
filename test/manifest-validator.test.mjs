@@ -756,5 +756,92 @@ describe('manifest-validator', () => {
         rmSync(pluginDir, { recursive: true, force: true });
       }
     });
+
+    it('enforces symlink containment on lint --fix and validates plugin.json / package.json with agy 1.5.20 parity', async () => {
+      const { symlinkSync } = await import('node:fs');
+      const { removeLinkOrDir } = await import('../lib/setup.mjs');
+      const rootTmp = mkdtempSync(join(tmpdir(), 'kit-lint-contain-'));
+      try {
+        // P0-1: lint --fix refuses to follow symlinked/junctioned rules/ or manifest files outside targetDir
+        const victimDir = join(rootTmp, 'victim');
+        const evilDir = join(rootTmp, 'evil');
+        mkdirSync(victimDir, { recursive: true });
+        mkdirSync(evilDir, { recursive: true });
+        writeFileSync(join(victimDir, 'AGENTS.md'), 'Keep ${PLUGIN_ROOT}/secret\n', 'utf8');
+        symlinkSync(victimDir, join(evilDir, 'rules'), process.platform === 'win32' ? 'junction' : 'dir');
+
+        const fixEscapeRes = lintPluginOrSidecar(evilDir, { fix: true });
+        assert.equal(fixEscapeRes.valid, false);
+        assert.ok(fixEscapeRes.errors.some((e) => e.ruleId === 'PATH-CONTAIN-01'));
+        assert.equal(
+          readFileSync(join(victimDir, 'AGENTS.md'), 'utf8'),
+          'Keep ${PLUGIN_ROOT}/secret\n',
+          'external victim file must never be modified via rules junction'
+        );
+
+        // Peer review #5: sidecars.json#entries symlink directory or symlinked subdirectory emits PATH-CONTAIN-01
+        const scCfgEvil = join(rootTmp, 'sc-cfg-evil');
+        mkdirSync(join(scCfgEvil, 'ext'), { recursive: true });
+        writeFileSync(join(scCfgEvil, 'plugin.json'), JSON.stringify({ name: 'sc-cfg-evil', version: '1.0.0' }));
+        symlinkSync(victimDir, join(scCfgEvil, 'linked-entry'), process.platform === 'win32' ? 'junction' : 'dir');
+        symlinkSync(victimDir, join(scCfgEvil, 'ext', 'linked-sub'), process.platform === 'win32' ? 'junction' : 'dir');
+        writeFileSync(
+          join(scCfgEvil, 'sidecars.json'),
+          JSON.stringify({ entries: [{ path: 'linked-entry' }, { path: 'ext' }] })
+        );
+        const scCfgRes = lintPluginOrSidecar(scCfgEvil);
+        assert.equal(scCfgRes.valid, false);
+        assert.equal(
+          scCfgRes.errors.filter((e) => e.ruleId === 'PATH-CONTAIN-01').length,
+          2,
+          `expected 2 PATH-CONTAIN-01 errors in ${JSON.stringify(scCfgRes.errors)}`
+        );
+
+        // P1-3: corrupt package.json emits JSON-PARSE-01
+        const badPkgDir = join(rootTmp, 'bad-pkg');
+        mkdirSync(badPkgDir, { recursive: true });
+        writeFileSync(join(badPkgDir, 'package.json'), '{ broken', 'utf8');
+        const badPkgRes = lintPluginOrSidecar(badPkgDir);
+        assert.equal(badPkgRes.valid, false);
+        assert.ok(badPkgRes.errors.some((e) => e.ruleId === 'JSON-PARSE-01' && e.file === 'package.json'));
+
+        // P1-3 & P1-7: plugin.json validation (agy 1.5.20 parity)
+        const plugDir = join(rootTmp, 'plug-schema');
+        mkdirSync(plugDir, { recursive: true });
+
+        // Corrupt plugin.json -> error
+        writeFileSync(join(plugDir, 'plugin.json'), '{ corrupt', 'utf8');
+        assert.ok(lintPluginOrSidecar(plugDir).errors.some((e) => e.ruleId === 'JSON-PARSE-01'));
+
+        // Non-kebab name -> error
+        writeFileSync(join(plugDir, 'plugin.json'), JSON.stringify({ name: 'my_plugin', version: '1.0.0' }));
+        assert.ok(lintPluginOrSidecar(plugDir).errors.some((e) => e.ruleId === 'PLUGIN-SCHEMA-01'));
+
+        // Empty string version when present -> error
+        writeFileSync(join(plugDir, 'plugin.json'), JSON.stringify({ name: 'my-plugin', version: '  ' }));
+        assert.ok(lintPluginOrSidecar(plugDir).errors.some((e) => e.ruleId === 'PLUGIN-SCHEMA-01'));
+
+        // $schema allowed cleanly -> 0 errors, 0 warnings
+        writeFileSync(
+          join(plugDir, 'plugin.json'),
+          JSON.stringify({ $schema: 'https://example.com/schema.json', name: 'my-plugin', version: '1.0.0' })
+        );
+        const schemaOk = lintPluginOrSidecar(plugDir, { strict: true });
+        assert.equal(schemaOk.valid, true, JSON.stringify(schemaOk));
+
+        // Missing version and unknown top-level key -> warnings (valid in non-strict, invalid in --strict)
+        writeFileSync(
+          join(plugDir, 'plugin.json'),
+          JSON.stringify({ name: 'my-plugin', extraUnknownKey: true })
+        );
+        const nonStrict = lintPluginOrSidecar(plugDir);
+        assert.equal(nonStrict.valid, true);
+        assert.equal(nonStrict.warnings.filter((w) => w.ruleId === 'PLUGIN-SCHEMA-01').length, 2);
+        const strictRes = lintPluginOrSidecar(plugDir, { strict: true });
+        assert.equal(strictRes.valid, false);
+      } finally {
+        removeLinkOrDir(rootTmp);
+      }
+    });
   });
 });

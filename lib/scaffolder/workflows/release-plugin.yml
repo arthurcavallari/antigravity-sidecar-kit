@@ -88,10 +88,11 @@ jobs:
         if: env.IS_DISPATCH == 'true'
         run: |
           sha="$(git rev-parse HEAD)"
-          passed="$(gh run list --workflow test.yml --commit "${sha}" --json status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")] | length')"
-          other="$(gh run list --workflow test.yml --commit "${sha}" --json status,conclusion --jq '[.[] | select(.status != "completed" or .conclusion != "success")] | length')"
-          if [ "${passed}" -lt 1 ] || [ "${other}" -gt 0 ]; then
-            echo "::error::The test workflow has not passed on ${sha} (${passed} passed, ${other} failed or still running). Wait for it or fix it, then run this again."
+          runs="$(gh run list --workflow test.yml --commit "${sha}" --json status,conclusion)"
+          running="$(printf '%s' "${runs}" | jq '[.[] | select(.status != "completed")] | length')"
+          latest="$(printf '%s' "${runs}" | jq -r '.[0].conclusion // ""')"
+          if [ "${running}" -gt 0 ] || [ "${latest}" != "success" ]; then
+            echo "::error::The test workflow has not passed on ${sha} (running=${running}, latest=${latest:-none}). Wait for it or fix it, then run this again."
             exit 1
           fi
           echo "The tests passed on ${sha}."
@@ -117,11 +118,14 @@ jobs:
             npm version "${target}" --no-git-tag-version
             node -e '
               const fs = require("node:fs");
+              const path = require("node:path");
               const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-              if (fs.existsSync("plugin/plugin.json")) {
-                const manifest = JSON.parse(fs.readFileSync("plugin/plugin.json", "utf8"));
+              const pluginDir = (pkg.agyPlugin && typeof pkg.agyPlugin.pluginDir === "string" && pkg.agyPlugin.pluginDir.trim()) || "plugin";
+              const manifestPath = path.join(pluginDir, "plugin.json");
+              if (fs.existsSync(manifestPath)) {
+                const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
                 manifest.version = pkg.version;
-                fs.writeFileSync("plugin/plugin.json", JSON.stringify(manifest, null, 2) + "\n");
+                fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
               }
             '
           else
@@ -134,7 +138,6 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run validate:manifest
-      - run: npm run build:plugin
       - run: npm run test:pack
       - name: Dry run finished
         if: env.IS_DISPATCH == 'true' && env.DRY_RUN == 'true'
@@ -146,11 +149,12 @@ jobs:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           version="$(node -p "require('./package.json').version")"
+          plugin_dir="$(node -p "(require('./package.json').agyPlugin?.pluginDir || 'plugin').trim() || 'plugin'")"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json
           if [ -f package-lock.json ]; then git add package-lock.json; fi
-          if [ -f plugin/plugin.json ]; then git add plugin/plugin.json; fi
+          if [ -f "${plugin_dir}/plugin.json" ]; then git add "${plugin_dir}/plugin.json"; fi
           git commit -m "chore(release): ${version}"
           git tag "v${version}"
           remote="https://x-access-token:${RELEASE_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
@@ -180,7 +184,9 @@ jobs:
         # Hangar installs the plugin from this tarball, verified by its sha256
         run: |
           version="$(node -p "require('./package.json').version")"
-          npm run build:plugin
+          out="$(npx --no-install agy-sidecar-kit build-plugin --json)"
+          tarball="$(printf '%s' "${out}" | jq -r '.tarball // ""')"
+          sha256_file="${tarball:+$tarball.sha256}"
           gh release upload "v${version}" \
-            "dist/plugin/{{PLUGIN_NAME}}-plugin-${version}.tgz" \
-            "dist/plugin/{{PLUGIN_NAME}}-plugin-${version}.tgz.sha256" --clobber
+            "${tarball:-dist/plugin/{{PLUGIN_NAME}}-plugin-${version}.tgz}" \
+            "${sha256_file:-dist/plugin/{{PLUGIN_NAME}}-plugin-${version}.tgz.sha256}" --clobber

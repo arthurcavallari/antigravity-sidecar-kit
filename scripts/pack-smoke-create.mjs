@@ -7,24 +7,25 @@
  */
 
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseNpmPackJson, runNpm } from '../lib/cli/pack-smoke.mjs';
+import { removeLinkOrDir } from '../lib/setup.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WRAPPER_SIDECAR = join(ROOT, 'packages', 'create-antigravity-sidecar');
 const WRAPPER_AGY = join(ROOT, 'packages', 'create-agy');
 const work = mkdtempSync(join(tmpdir(), 'kit-pack-create-'));
 
-const run = (cmd, cwd) =>
-  execSync(cmd, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 const pack = (cwd) =>
   join(
     work,
-    JSON.parse(run(`npm pack --ignore-scripts --json --pack-destination "${work}"`, cwd))[0]
-      .filename
+    parseNpmPackJson(
+      runNpm(['pack', '--ignore-scripts', '--json', '--pack-destination', work], { cwd }),
+      cwd
+    )[0].filename
   );
 
 try {
@@ -49,24 +50,52 @@ try {
       2
     )
   );
-  run(
-    `npm install --ignore-scripts --no-audit --no-fund "../${basename(kitTgz)}" "../${basename(wrapperTgz)}" "../${basename(createAgyTgz)}"`,
-    app
+  runNpm(
+    [
+      'install',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      `../${basename(kitTgz)}`,
+      `../${basename(wrapperTgz)}`,
+      `../${basename(createAgyTgz)}`,
+    ],
+    { cwd: app }
   );
 
   assert.match(
-    run('npm exec --no -- create-antigravity-sidecar --help', app),
+    runNpm(['exec', '--no', '--', 'create-antigravity-sidecar', '--help'], { cwd: app }),
     /init <sidecar-name>/
   );
-  run('npm exec --no -- create-antigravity-sidecar demo --dir demo -y', app);
+  runNpm(['exec', '--no', '--', 'create-antigravity-sidecar', 'demo', '--dir', 'demo', '-y'], {
+    cwd: app,
+  });
   for (const rel of ['package.json', 'sidecar.json', 'server.mjs', 'setup.mjs', 'ui/index.html']) {
     assert.equal(existsSync(join(app, 'demo', rel)), true, `scaffolded sidecar ${rel}`);
   }
 
-  assert.match(run('npm exec --no -- create-agy --help', app), /init <sidecar-name>/);
-  run(
-    'npm exec --no -- create-agy demo-plug --archetype plugin --components skills,mcp --github octocat --dir demo-plug -y',
-    app
+  assert.match(
+    runNpm(['exec', '--no', '--', 'create-agy', '--help'], { cwd: app }),
+    /init <sidecar-name>/
+  );
+  runNpm(
+    [
+      'exec',
+      '--no',
+      '--',
+      'create-agy',
+      'demo-plug',
+      '--archetype',
+      'plugin',
+      '--components',
+      'skills,mcp',
+      '--github',
+      'octocat',
+      '--dir',
+      'demo-plug',
+      '-y',
+    ],
+    { cwd: app }
   );
   for (const rel of [
     'package.json',
@@ -82,5 +111,5 @@ try {
     '[pack-smoke-create] create-antigravity-sidecar and create-agy scaffold projects via the kit CLI'
   );
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  removeLinkOrDir(work);
 }
