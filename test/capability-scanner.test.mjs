@@ -1,0 +1,309 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeJsonNoBom } from '../lib/config.mjs';
+import { removeLinkOrDir } from '../lib/setup.mjs';
+import {
+  TIERS,
+  TIER_3_RPC_RE,
+  assertNoSymlinks,
+  hasMachineLocalPath,
+  inferPluginTier,
+  scanSidecarCapabilities,
+  stripCommentsForScan,
+} from '../lib/capability-scanner.mjs';
+
+describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
+  it('exports frozen TIERS and TIER_3_RPC_RE including ManageSidecar, ToggleMcpServer, and JetboxWriteState', async () => {
+    const pkgSubpath = await import('antigravity-sidecar-kit/scanner');
+    assert.equal(pkgSubpath.TIERS, TIERS);
+    assert.equal(pkgSubpath.scanSidecarCapabilities, scanSidecarCapabilities);
+    assert.equal(pkgSubpath.hasMachineLocalPath, hasMachineLocalPath);
+    assert.equal(pkgSubpath.assertNoSymlinks, assertNoSymlinks);
+    assert.equal(pkgSubpath.stripCommentsForScan, stripCommentsForScan);
+    assert.equal(pkgSubpath.inferPluginTier, inferPluginTier);
+
+    assert.equal(Object.isFrozen(TIERS), true);
+    assert.deepEqual(TIERS, [
+      'TIER_1_TELEMETRY',
+      'TIER_2_LOCAL_TOOLING',
+      'TIER_3_AGENT_CONTROL',
+    ]);
+
+    for (const mutating of [
+      '*',
+      '/exa.language_server_pb.LanguageServerService/*',
+      'StartCascade',
+      'SendUserCascadeMessage',
+      'SendAgentMessage',
+      'ForkConversation',
+      'ManageSidecar',
+      'ToggleMcpServer',
+      'JetboxWriteState',
+      '/exa.language_server_pb.LanguageServerService/ManageSidecar',
+      '/exa.language_server_pb.LanguageServerService/ToggleMcpServer',
+      '/exa.language_server_pb.LanguageServerService/JetboxWriteState',
+    ]) {
+      assert.equal(TIER_3_RPC_RE.test(mutating), true, `expected ${mutating} to match TIER_3_RPC_RE`);
+    }
+
+    for (const readOnly of [
+      'GetUserStatus',
+      'GetAllCascadeTrajectories',
+      '/exa.language_server_pb.LanguageServerService/JetboxSubscribeToSummaries',
+      'ManageSidecarExtra',
+    ]) {
+      assert.equal(TIER_3_RPC_RE.test(readOnly), false, `expected ${readOnly} not to match TIER_3_RPC_RE`);
+    }
+  });
+
+  it('stripCommentsForScan preserves URLs inside quotes/templates while stripping JS/TS, HTML, Python, Shell, and PowerShell comments in O(n)', () => {
+    const jsSample = [
+      'const endpoint = "https://127.0.0.1:4123/svc/StartCascade"; // sidecar.agent.sendMessage("nope")',
+      "const single = 'http://localhost/ForkConversation /* keep */';",
+      'const re = /[\'"`]/; /* sidecar.agent.startConversation() */',
+      'const tpl = `https://example.com/${/* ui/message */ ok}/SendAgentMessage`;',
+    ].join('\n');
+    const strippedJs = stripCommentsForScan(jsSample, 'server.mjs');
+    assert.match(strippedJs, /https:\/\/127\.0\.0\.1:4123\/svc\/StartCascade/);
+    assert.match(strippedJs, /http:\/\/localhost\/ForkConversation \/\* keep \*\//);
+    assert.match(strippedJs, /SendAgentMessage/);
+    assert.doesNotMatch(strippedJs, /sendMessage/);
+    assert.doesNotMatch(strippedJs, /startConversation/);
+    assert.doesNotMatch(strippedJs, /ui\/message/);
+
+    const htmlSample = [
+      '<!-- <script>window.sidecar.agent.sendMessage("commented-out");</script> -->',
+      '<div>ok</div>',
+      '<script type="module">',
+      '  // sidecar.agent.newConversation()',
+      '  const u = "https://127.0.0.1/svc/CreateConversation"; /* sidecar.agent.sendMessage("block") */',
+      '</script>',
+    ].join('\n');
+    const strippedHtml = stripCommentsForScan(htmlSample, 'ui/index.html');
+    assert.match(strippedHtml, /https:\/\/127\.0\.0\.1\/svc\/CreateConversation/);
+    assert.doesNotMatch(strippedHtml, /sendMessage/);
+    assert.doesNotMatch(strippedHtml, /newConversation/);
+
+    const pySample = 'url = "https://example.com/#StartCascade"\n# agentapi send-message "secret"\n';
+    const strippedPy = stripCommentsForScan(pySample, 'worker.py');
+    assert.match(strippedPy, /#StartCascade/);
+    assert.doesNotMatch(strippedPy, /agentapi send-message/);
+
+    const shSample = '#!/usr/bin/env sh\n# don\'t call agentapi new-conversation\necho "ok#keep"\n';
+    const strippedSh = stripCommentsForScan(shSample, 'run.sh');
+    assert.match(strippedSh, /ok#keep/);
+    assert.doesNotMatch(strippedSh, /new-conversation/);
+
+    const ps1Sample = '<# agentapi send-message "block" #>\n$u = "https://example.com/#ForkConversation" # sidecar.agent.sendMessage("line")\n';
+    const strippedPs1 = stripCommentsForScan(ps1Sample, 'invoke.ps1');
+    assert.match(strippedPs1, /#ForkConversation/);
+    assert.doesNotMatch(strippedPs1, /send-message/);
+    assert.doesNotMatch(strippedPs1, /sendMessage/);
+
+    // Linear-time hostile input guard
+    const t0 = performance.now();
+    const hostile = `${'/['.repeat(25_000)}\n"https://example.com/ok" // comment`;
+    const hostileOut = stripCommentsForScan(hostile, 'app.ts');
+    assert.match(hostileOut, /https:\/\/example\.com\/ok/);
+    assert.ok(performance.now() - t0 < 200, 'stripCommentsForScan must stay O(n)');
+  });
+
+  it('hasMachineLocalPath detects Windows/macOS/Linux machine paths and file:// URIs without flagging https URLs or prose', () => {
+    for (const safe of [
+      '',
+      null,
+      undefined,
+      '{"name":"demo","homepage":"https://github.com/Users/foo/bar"}',
+      '{"url":"http://example.com/home/alice/docs"}',
+      '{"description":"Built for Power Users and home automation"}',
+      JSON.stringify({ description: 'Mode A:\nRuns cleanly on Windows and Linux' }),
+      JSON.stringify({ command: 'node', args: ['launch.mjs'], agent_permissions: { workspace_uris: [] } }),
+    ]) {
+      assert.equal(hasMachineLocalPath(safe), false, `expected false for: ${String(safe)}`);
+    }
+
+    for (const leaked of [
+      '{"workspace_uris":["file:///c:/Users/alice/IdeaProjects/app"]}',
+      '{"workspace_uris":["file:///Users/alice/dev/app"]}',
+      '{"workspace_uris":["file:///home/bob/dev/app"]}',
+      JSON.stringify({ cwd: 'C:\\Users\\alice\\work' }),
+      JSON.stringify({ args: ['D:/work/server.mjs'] }),
+      JSON.stringify({ read_only_paths: ['/Users/alice/data'] }),
+      JSON.stringify({ read_only_paths: ['/home/bob/data'] }),
+      '(/Users/alice/secret.json)',
+    ]) {
+      assert.equal(hasMachineLocalPath(leaked), true, `expected true for: ${leaked}`);
+    }
+  });
+
+  it('assertNoSymlinks rejects all symlinks by default and enforces rootRealPath containment when allowInternalSymlinks is true', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-sym-'));
+    try {
+      const pkgDir = join(tmp, 'pkg');
+      const outsideDir = join(tmp, 'outside');
+      mkdirSync(join(pkgDir, 'sub', 'target'), { recursive: true });
+      mkdirSync(join(pkgDir, 'node_modules', '.bin'), { recursive: true });
+      mkdirSync(outsideDir, { recursive: true });
+      writeFileSync(join(pkgDir, 'sub', 'target', 'index.js'), 'export default 1;\n', 'utf8');
+      writeFileSync(join(outsideDir, 'secret.txt'), 'secret\n', 'utf8');
+
+      // Clean directory passes both modes
+      assert.doesNotThrow(() => assertNoSymlinks(pkgDir));
+      assert.doesNotThrow(() => assertNoSymlinks(pkgDir, { allowInternalSymlinks: true }));
+
+      // Internal directory symlink/junction
+      const internalLink = join(pkgDir, 'sub', 'internal-link');
+      symlinkSync(
+        join(pkgDir, 'sub', 'target'),
+        internalLink,
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+
+      assert.throws(
+        () => assertNoSymlinks(pkgDir),
+        /The package contains a symbolic link \(sub\/internal-link\); refusing to install it/
+      );
+      assert.doesNotThrow(() =>
+        assertNoSymlinks(pkgDir, { allowInternalSymlinks: true, rootRealPath: pkgDir })
+      );
+
+      // Escaping directory symlink/junction fails even with allowInternalSymlinks: true
+      const escapingLink = join(pkgDir, 'escaped-link');
+      symlinkSync(outsideDir, escapingLink, process.platform === 'win32' ? 'junction' : 'dir');
+      assert.throws(
+        () => assertNoSymlinks(pkgDir, { allowInternalSymlinks: true, rootRealPath: pkgDir }),
+        /outside|symbolic link/i
+      );
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('scanSidecarCapabilities handles comments, postMessage non-false-positives, non-Node commands, dist/ & dynamic skipDirs, and ignoredWorkspaceUris', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-scan-'));
+    try {
+      const makeSidecar = (slug, sidecarJson, files = {}, hubManifest = undefined) => {
+        const dir = join(tmp, slug);
+        mkdirSync(dir, { recursive: true });
+        if (sidecarJson !== undefined) {
+          if (typeof sidecarJson === 'string') {
+            writeFileSync(join(dir, 'sidecar.json'), sidecarJson, 'utf8');
+          } else {
+            writeJsonNoBom(join(dir, 'sidecar.json'), sidecarJson);
+          }
+        }
+        if (hubManifest !== undefined) {
+          writeJsonNoBom(join(dir, 'hub-manifest.json'), hubManifest);
+        }
+        for (const [rel, body] of Object.entries(files)) {
+          const full = join(dir, rel);
+          mkdirSync(join(full, '..'), { recursive: true });
+          writeFileSync(full, body, 'utf8');
+        }
+        return dir;
+      };
+
+      // 1. Comments and postMessage({ type: 'new-conversation' }) / bare 'send-message' stay TIER_1_TELEMETRY
+      const cleanUiDir = makeSidecar(
+        'clean-ui',
+        { command: 'node', args: ['launch.mjs'] },
+        {
+          'server.mjs': '// sidecar.agent.sendMessage("comment")\n/* import "node:child_process" */\nexport const ok = true;\n',
+          'ui/app.js': "window.parent.postMessage({ type: 'new-conversation' }, '*');\nconst evt = 'send-message';\n",
+          'ui/index.html': '<!-- <script>sidecar.agent.startConversation()</script> --><main>ok</main>\n',
+          'scripts/dev-helper.mjs': 'import "node:child_process";\nsidecar.agent.sendMessage("ignored");\n',
+        }
+      );
+      const cleanRes = scanSidecarCapabilities(cleanUiDir);
+      assert.equal(cleanRes.capabilityTier, 'TIER_1_TELEMETRY');
+      assert.equal(cleanRes.hasChildProcess, false);
+      assert.equal(cleanRes.hasAgentControl, false);
+      assert.equal(cleanRes.hasManifestAgentControl, false);
+      assert.equal(cleanRes.hasNonNodeCommand, false);
+
+      // 2. Real /_sidecar/send-message and /_sidecar/new-conversation escalate to TIER_3_AGENT_CONTROL
+      const endpointDir = makeSidecar(
+        'sidecar-endpoint',
+        { command: 'node', args: ['launch.mjs'] },
+        { 'ui/app.js': "await fetch('/_sidecar/new-conversation', { method: 'POST' });\n" }
+      );
+      const endpointRes = scanSidecarCapabilities(endpointDir);
+      assert.equal(endpointRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(endpointRes.hasAgentControl, true);
+      assert.equal(endpointRes.hasManifestAgentControl, false);
+
+      // 3. URL string containing /svc/StartCascade before // comment is preserved and caught
+      const urlRpcDir = makeSidecar(
+        'url-rpc',
+        { command: 'node', args: ['launch.mjs'] },
+        {
+          'server.mjs':
+            'const u = "https://127.0.0.1:50000/exa.language_server_pb.LanguageServerService/StartCascade"; // trailing comment\n',
+        }
+      );
+      assert.equal(scanSidecarCapabilities(urlRpcDir).capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // 4. Non-Node commands (python3, uv, deno, bun) set hasNonNodeCommand = true and TIER_2 floor (without escaping root!)
+      for (const cmd of ['python3', 'uv', 'deno', 'bun']) {
+        const d = makeSidecar(`non-node-${cmd}`, { command: cmd, args: ['server.py'] });
+        const r = scanSidecarCapabilities(d);
+        assert.equal(r.hasNonNodeCommand, true, cmd);
+        assert.equal(r.hasManifestAgentControl, false, `${cmd} must not trigger path escape`);
+        assert.equal(r.capabilityTier, 'TIER_2_LOCAL_TOOLING', cmd);
+      }
+
+      // 5. dist/ is scanned by default (catching bundled runtime code in dist/)
+      const distBundledDir = makeSidecar(
+        'dist-bundled',
+        { command: 'node', args: ['launch.mjs'] },
+        { 'dist/bundle.js': 'window.sidecar?.agent?.newConversation({ prompt: "go" });\n' }
+      );
+      const distRes = scanSidecarCapabilities(distBundledDir);
+      assert.equal(distRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(distRes.hasAgentControl, true);
+
+      // 6. Dynamic skipDirs exemption: referencing scripts/server.mjs or docs/app.mjs scans that directory
+      const scriptsEntryDir = makeSidecar(
+        'scripts-entry',
+        { command: 'node', args: ['scripts/server.mjs'] },
+        { 'scripts/server.mjs': "import { spawn } from 'node:child_process';\nvoid spawn;\n" }
+      );
+      const scriptsEntryRes = scanSidecarCapabilities(scriptsEntryDir);
+      assert.equal(scriptsEntryRes.hasChildProcess, true);
+      assert.equal(scriptsEntryRes.capabilityTier, 'TIER_2_LOCAL_TOOLING');
+
+      const docsEntryDir = makeSidecar(
+        'docs-entry',
+        { command: 'node', args: ['./docs/runtime.mjs'] },
+        { 'docs/runtime.mjs': 'sidecar.agent.sendMessage("from-docs-entry");\n' }
+      );
+      assert.equal(scanSidecarCapabilities(docsEntryDir).capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // 7. ignoredWorkspaceUris exempts approved live workspace_uris while catching unapproved ones
+      const wsDir = makeSidecar('ws-ignored', {
+        command: 'node',
+        args: ['launch.mjs'],
+        agent_permissions: { workspace_uris: ['file:///c:/Users/alice/approved'] },
+      });
+      assert.equal(scanSidecarCapabilities(wsDir).capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(scanSidecarCapabilities(wsDir).hasManifestAgentControl, true);
+
+      const wsApprovedRes = scanSidecarCapabilities(wsDir, {
+        ignoredWorkspaceUris: ['file:///c:/Users/alice/approved'],
+      });
+      assert.equal(wsApprovedRes.capabilityTier, 'TIER_1_TELEMETRY');
+      assert.equal(wsApprovedRes.hasManifestAgentControl, false);
+
+      // 8. Malformed sidecar.json on disk fail-closes to TIER_3_AGENT_CONTROL
+      const badJsonDir = makeSidecar('bad-json', '{ broken');
+      const badJsonRes = scanSidecarCapabilities(badJsonDir);
+      assert.equal(badJsonRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+      assert.equal(badJsonRes.hasManifestAgentControl, true);
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+});

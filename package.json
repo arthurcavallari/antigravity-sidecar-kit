@@ -42,6 +42,7 @@
     "./ui": "./lib/ui.mjs",
     "./validator": "./lib/manifest-validator.mjs",
     "./manifest-validator": "./lib/manifest-validator.mjs",
+    "./scanner": "./lib/capability-scanner.mjs",
     "./hooks": "./lib/hooks.mjs",
     "./skill-router": "./lib/skill-router.mjs",
     "./binary-stream": "./lib/binary-stream.mjs",
