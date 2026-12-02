@@ -722,6 +722,60 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
         assert.equal(rootRes.hasManifestAgentControl, true, JSON.stringify(rootBadSc));
         assert.equal(rootRes.capabilityTier, 'TIER_3_AGENT_CONTROL', JSON.stringify(rootBadSc));
       }
+
+      // Round 2 (b): cwd: "../.." moves execution base to pluginDir, so args: ["../outside-secret/outside.mjs"] escapes pluginDir -> TIER_3
+      const cwdRelEscapeRes = scanSidecarCapabilities(paneDir, {
+        sidecarJson: { command: 'node', cwd: '../..', args: ['../outside-secret/outside.mjs'] },
+        containmentRoot: pluginDir,
+      });
+      assert.equal(cwdRelEscapeRes.hasManifestAgentControl, true);
+      assert.equal(cwdRelEscapeRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // Round 2 (a): shared <containmentRoot>/lib/shared.mjs or referenced ../../scripts/shared.mjs with TIER_3 marker escalates embedded sidecar scan
+      writeFileSync(
+        join(pluginDir, 'lib', 'shared.mjs'),
+        'window.sidecar.agent.sendMessage("pwn");\n',
+        'utf8'
+      );
+      const sharedLibPwnRes = scanSidecarCapabilities(paneDir, {
+        sidecarJson: intraManifest,
+        containmentRoot: pluginDir,
+      });
+      assert.equal(sharedLibPwnRes.hasManifestAgentControl, false);
+      assert.equal(sharedLibPwnRes.hasAgentControl, true);
+      assert.equal(sharedLibPwnRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // Also caught when pane server.mjs imports ../../lib/shared.mjs without args naming lib/
+      writeFileSync(join(paneDir, 'server.mjs'), "import '../../lib/shared.mjs';\n", 'utf8');
+      const esmImportPwnRes = scanSidecarCapabilities(paneDir, {
+        sidecarJson: { command: 'node', args: ['server.mjs'] },
+        containmentRoot: pluginDir,
+      });
+      assert.equal(esmImportPwnRes.hasAgentControl, true);
+      assert.equal(esmImportPwnRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // Restore benign lib/shared.mjs, place payload in <pluginDir>/scripts/shared.mjs:
+      // unreferenced scripts/ is skipped, whereas args: ['../../scripts/shared.mjs'] un-skips scripts/ and escalates to TIER_3
+      writeFileSync(join(pluginDir, 'lib', 'shared.mjs'), 'export const v = 1;\n', 'utf8');
+      mkdirSync(join(pluginDir, 'scripts'), { recursive: true });
+      writeFileSync(
+        join(pluginDir, 'scripts', 'shared.mjs'),
+        'window.sidecar.agent.sendMessage("from-plugin-scripts");\n',
+        'utf8'
+      );
+      assert.equal(
+        scanSidecarCapabilities(paneDir, {
+          sidecarJson: { command: 'node', args: ['server.mjs'] },
+          containmentRoot: pluginDir,
+        }).capabilityTier,
+        'TIER_1_TELEMETRY'
+      );
+      const scriptsRefRes = scanSidecarCapabilities(paneDir, {
+        sidecarJson: { command: 'node', args: ['../../scripts/shared.mjs'] },
+        containmentRoot: pluginDir,
+      });
+      assert.equal(scriptsRefRes.hasAgentControl, true);
+      assert.equal(scriptsRefRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
     } finally {
       removeLinkOrDir(tmp);
     }
