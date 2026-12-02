@@ -94,7 +94,7 @@ Served via `setupSidecarServer()` (`/shell.css`, `/shell.js`, `/ui.css`, `/ui.js
 
 ---
 
-## 4. Subpath Module Index (All 20 Exports)
+## 4. Subpath Module Index (All 21 Exports)
 
 | Import Specifier | Reference Page | Summary |
 | :--- | :--- | :--- |
@@ -113,6 +113,7 @@ Served via `setupSidecarServer()` (`/shell.css`, `/shell.js`, `/ui.css`, `/ui.js
 | `antigravity-sidecar-kit/launcher` | [`/sdk/launcher/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/launcher/) | `runSidecarLauncher()` (`launch.mjs`) supervisor with interactive fallback diagnostic page |
 | `antigravity-sidecar-kit/validator` | [`/sdk/validator/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/validator/) | Schema validators (`validateSidecarJson()`, `validateHubManifest()`) and `lintPluginOrSidecar()` |
 | `antigravity-sidecar-kit/manifest-validator` | [`/sdk/validator/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/validator/) | Compatibility alias for `antigravity-sidecar-kit/validator` |
+| `antigravity-sidecar-kit/scanner` | [`/sdk/scanner/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/scanner/) | Capability tier scanner (`scanSidecarCapabilities()`, `inferPluginTier()`), `hasMachineLocalPath()`, and `assertNoSymlinks()` |
 | `antigravity-sidecar-kit/hooks` | [`/sdk/hooks/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/hooks/) | `hooks.json` runtime (`readHookEnvelope()`, `normalizeHookEnvelope()`, `writeHookResult()`, `createHookSessionStore()`) |
 | `antigravity-sidecar-kit/skill-router` | [`/sdk/skill-router/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/skill-router/) | Deterministic `SKILL.md` frontmatter parser and turn signal scorer (`compileSkillManifestIndex()`, `routeSkillsForTurn()`) |
 | `antigravity-sidecar-kit/binary-stream` | [`/sdk/binary-stream/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/binary-stream/) | Connect 5-byte framing (`encodeConnectFrame()`, `parseConnectFrames()`) and `attachWebSocketRoute()` (`maxFrameBytes`) |

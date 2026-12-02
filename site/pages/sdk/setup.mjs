@@ -10,6 +10,7 @@ export default {
     './setup': [
       'KIT_ROOT',
       'runSidecarSetup',
+      'configureRepoGitHooks',
       'bundleSidecarKit',
       'resolvePermanentLinkSource',
       'createSidecarLink',
@@ -59,6 +60,7 @@ await runSidecarSetup({
       rows: [
         ['KIT_ROOT', 'string', 'Resolved filesystem root directory of the installed `antigravity-sidecar-kit` package.'],
         ['runSidecarSetup', 'runSidecarSetup({ sidecarId, repoRoot, requiredFiles?, testFiles?, copy?, version?, args? = process.argv.slice(2), onBeforeSetup?, onUninstall?, globalSidecarsDir?, configJsonPath?, packagesDir?, rpcOptions?, restartDelayMs? = 350 }) -> Promise<{ uninstalled, sidecarId, linkedTo?, installMode?: \'link\' | \'copy\', rpcRes? }>', 'Requires Node >= 20. Checks `requiredFiles`, refuses to replace a real directory at the link path (`EINPLACECHECKOUT`) unless `--force` is passed, and runs `node --test` on `testFiles` unless `--skip-tests` is passed. Then it links or copies the sidecar, sets `sidecars[id].enabled` in `config.json`, and asks the Language Server to reload it (`ManageSidecar` `RESTART`, then `ENABLE` if that fails, then killing the old process if neither reached the Language Server). It does not edit `mcp_config.json`: call `syncMcpServerConfig` from `onBeforeSetup` / `onUninstall`.'],
+        ['configureRepoGitHooks', 'configureRepoGitHooks(repoRoot, { execFn? = execFileSync }?) -> boolean', 'Configures `git config core.hooksPath .githooks` inside `repoRoot` when both `.git` and `.githooks` exist, returning `true` on success and `false` otherwise.'],
         ['bundleSidecarKit', 'bundleSidecarKit(destDir, kitRoot = KIT_ROOT) -> boolean', 'Copies `kitRoot`, minus top-level `.git`, `node_modules` and `test`, to `<destDir>/node_modules/antigravity-sidecar-kit`. Returns false if `kitRoot` has no `package.json`.'],
         ['resolvePermanentLinkSource', 'resolvePermanentLinkSource(repoRoot, { sidecarId?, version?, packagesDir?, kitRoot?, copy? }?) -> string', 'Returns the real path of `repoRoot` unless `copy` is true or `repoRoot` is under `_npx/` or `node_modules/`. In that case it copies the tree to `<packagesDir>/<id>@<version>` (keeping only the kit from `node_modules`) and returns the copy\'s path. Throws if `packagesDir` is inside `repoRoot`.'],
         ['createSidecarLink', 'createSidecarLink(sourceDir, linkPath, { force? }?) -> string', 'Creates an NTFS junction (`"junction"`) on Windows or directory symlink (`"dir"`) on POSIX, and returns the resolved source path. Throws an error with code `EINPLACECHECKOUT` if `linkPath` is a real directory and `force` is false.'],

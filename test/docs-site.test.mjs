@@ -56,7 +56,7 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
     assert.match(cliPage, /CLI: npx antigravity-sidecar-kit/);
     assert.doesNotMatch(cliPage, /<span class="agy-badge accent">antigravity-sidecar-kit\/cli<\/span>/, './cli is a bin, not an import subpath badge');
     const importableSubpaths = Object.keys(pkg.exports).filter((s) => s !== './cli');
-    assert.equal(importableSubpaths.length, 19);
+    assert.equal(importableSubpaths.length, 20);
 
     const allExportedSymbols = new Set();
     for (const subpath of importableSubpaths) {
