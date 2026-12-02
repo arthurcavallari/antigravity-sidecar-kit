@@ -1,7 +1,7 @@
 export default {
   id: 'components-banners',
   route: '/components/banners/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Banners & Consent Bars',
   description:
     'Provides inline callout banners (`.agy-banner`) styled after Antigravity 2.29 callouts, and `.agy-consent-bar`, a styled prompt for asking the user before the sidecar messages the agent.',

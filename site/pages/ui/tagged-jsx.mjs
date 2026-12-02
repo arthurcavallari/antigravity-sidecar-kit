@@ -1,7 +1,7 @@
 export default {
   id: 'ui-tagged-jsx',
   route: '/ui/tagged-jsx/',
-  section: 'UI Foundations',
+  section: 'UI System',
   title: 'HTML Templates (`AgyUI.html`) & Core Runtime',
   description:
     'Build DOM with the `AgyUI.html` tagged template, the `el`/`h` hyperscript helper, `apiCall`, and the host visibility helpers.',

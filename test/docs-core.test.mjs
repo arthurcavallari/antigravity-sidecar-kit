@@ -45,7 +45,7 @@ const SAMPLE_PAGES = [
   {
     id: 'components-tabs',
     route: '/components/tabs/',
-    section: 'Components',
+    section: 'UI Components',
     title: 'Tabs & Tab Strip',
     description: 'Pill and underline tab strips.',
     uiModules: ['tabs', 'tab-drag'],
@@ -75,7 +75,7 @@ const SAMPLE_PAGES = [
   {
     id: 'sdk-rpc',
     route: '/sdk/rpc/',
-    section: 'Backend & Plugin SDK',
+    section: 'Sidecar SDK',
     title: 'Connect RPC Client',
     description: 'Language Server RPC helpers.',
     subpaths: ['./rpc'],

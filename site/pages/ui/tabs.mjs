@@ -1,7 +1,7 @@
 export default {
   id: 'components-tabs',
   route: '/components/tabs/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Tabs & Tab Strip',
   description:
     'Renders horizontal pill and underline tab strips (`<agy-tab-strip>`, which builds `<button class="agy-tab">` pills) and a standalone `<agy-tab>` element, with hover close masks, inline rename, an overflow menu, and pointer drag-to-reorder.',

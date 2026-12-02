@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * @fileoverview End-to-end "docs-as-code" and packed consumer verification:
- *   1. Validates V8 ESM syntax, JSON grammar, and HTML/Custom-Element structure across all 38 docs pages.
+ *   1. Validates V8 ESM syntax, JSON grammar, and HTML/Custom-Element structure across all docs pages.
  *   2. Packs antigravity-sidecar-kit into a tarball, installs it into an isolated temp workspace, and boots
  *      the documented ui/setup + state-sync + binary-stream server, exercising <head> /shell.js Onyx sync,
  *      live stdio MCP -> HTTP /mcp -> SSE push, WebSocket Origin/token/echo, and offline MCP fallback.

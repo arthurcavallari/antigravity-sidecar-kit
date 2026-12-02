@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-theme',
   route: '/sdk/theme/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Host Theme & Contrast Resolver (`./theme`)',
   description:
     'Resolves the host theme on the server (`resolveHostTheme`), reads the contrast and font size from `app_storage.json`, and proxies the Language Server stylesheet inside `@layer agy-host` (`fetchHostStylesheet`).',

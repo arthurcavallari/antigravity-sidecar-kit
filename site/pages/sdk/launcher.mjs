@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-launcher',
   route: '/sdk/launcher/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Sidecar Launcher (`./launcher`)',
   description:
     'Starts a sidecar server through a launcher (`runSidecarLauncher`) that finds `node`, forwards loader flags, and serves a diagnostic page with a Retry button on `ANTIGRAVITY_SIDECAR_WEB_PORT` when the server exits with an error.',

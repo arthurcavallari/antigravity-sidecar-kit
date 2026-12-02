@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-state-sync',
   route: '/sdk/state-sync/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'SSE StateSync & MCP Bridge (`./state-sync`)',
   description:
     'Syncs UI state between a sidecar, its iframe and MCP clients with `StateSync` (SSE, mutate, notify and `/mcp` routes), global or per-conversation, and `startStdioMcpBridge`, which keeps working when the sidecar is not running.',

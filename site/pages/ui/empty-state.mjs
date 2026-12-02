@@ -1,7 +1,7 @@
 export default {
   id: 'components-empty-state',
   route: '/components/empty-state/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Empty State',
   description:
     'Renders a centered placeholder for empty lists with a 24px icon, a message and an optional action (`.agy-empty-state`, `renderEmptyState`).',

@@ -1,7 +1,7 @@
 export default {
   id: 'components-modal',
   route: '/components/modal/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Modal & Download Dialog',
   description:
     'Styles modal dialogs (`.agy-modal`, `.agy-modal-backdrop`) and opens a file-export dialog with `openDownloadModal()`, which adds focus wrapping, Escape and backdrop dismissal, `inert` background and a clipboard fallback. The classes style only; there is no general modal helper.',

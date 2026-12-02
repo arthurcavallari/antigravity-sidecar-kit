@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-ui',
   route: '/sdk/ui/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'UI Assembler & Test DOM (`./ui`)',
   description:
     'Resolves and bundles the `AgyUI` CSS and JS for chosen modules (`buildAgyUiCss`, `buildAgyUiJs`), and loads `AgyUI` into `linkedom` for `node:test` suites (`attachAgyUI`).',

@@ -56,7 +56,7 @@ if (unclaimed.length > 0) {
 export default {
   id: 'sdk-overview',
   route: '/sdk/overview/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'SDK Subpath & Barrel Index',
   description:
     'Maps each of the 18 library subpath entrypoints (`antigravity-sidecar-kit/<subpath>`), the `./cli` executable entrypoint, and the root `.` barrel to the symbols it exports.',

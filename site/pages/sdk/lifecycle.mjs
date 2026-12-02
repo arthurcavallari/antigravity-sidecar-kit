@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-lifecycle',
   route: '/sdk/lifecycle/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Orphan Daemon Exit Guard (`./lifecycle`)',
   description:
     'Exits the sidecar process when the Language Server at `ANTIGRAVITY_LS_ADDRESS` stops accepting TCP connections (`exitWithLanguageServer`). On Windows, quitting Antigravity does not stop its sidecars.',

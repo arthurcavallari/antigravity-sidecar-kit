@@ -35,7 +35,7 @@ const BUILT_IN_ICON_NAMES = [
 export default {
   id: 'ui-icons',
   route: '/ui/icons/',
-  section: 'UI Foundations',
+  section: 'UI System',
   title: 'Icons (`AgyUI.ICONS`)',
   description:
     'Render 31 Material Symbols icons embedded as SVG path data (no font or network request) with `iconSvg()` and `iconEl()`, and add your own with `registerIcons()`.',

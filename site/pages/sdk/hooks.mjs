@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-hooks',
   route: '/sdk/hooks/',
-  section: 'Backend & Plugin SDK',
+  section: 'Plugin & Tooling SDK',
   title: 'Plugin Lifecycle Hooks (`./hooks`)',
   description:
     'Reads the `hooks.json` stdin payload (`readHookEnvelope`), writes the hook result to stdout (`writeHookResult`), and keeps per-session state (`createHookSessionStore`).',

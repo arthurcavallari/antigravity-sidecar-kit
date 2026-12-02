@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-rpc',
   route: '/sdk/rpc/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Connect RPC & Runtime Cache (`./rpc`)',
   description:
     'Calls the Antigravity Language Server (`callLsRpc`, `callLsStreamRpc`), caches requests (`createLsRpcCache`), reads `runtime.json` credentials, and kills a sidecar process so Antigravity restarts it.',

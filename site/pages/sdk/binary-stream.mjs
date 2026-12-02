@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-binary-stream',
   route: '/sdk/binary-stream/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Connect Framing & WebSockets (`./binary-stream`)',
   description:
     'Encodes and decodes Connect stream frames and serves WebSocket routes on the sidecar\'s HTTP server (`attachWebSocketRoute`).',

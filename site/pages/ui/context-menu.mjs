@@ -1,7 +1,7 @@
 export default {
   id: 'components-context-menu',
   route: '/components/context-menu/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Context Menu',
   description:
     'Opens a floating menu (`openContextMenu`, `closeContextMenu`) at the pointer or below an anchor element, with icons, checkmarks, separators, danger items and arrow-key navigation.',

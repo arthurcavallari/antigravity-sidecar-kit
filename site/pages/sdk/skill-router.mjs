@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-skill-router',
   route: '/sdk/skill-router/',
-  section: 'Backend & Plugin SDK',
+  section: 'Plugin & Tooling SDK',
   title: 'Skill Manifest Router (`./skill-router`)',
   description:
     'Parses `SKILL.md` frontmatter (`parseSimpleYaml`), indexes a `skills/` directory (`compileSkillManifestIndex`), and picks which skills to inject for a hook turn (`routeSkillsForTurn`).',

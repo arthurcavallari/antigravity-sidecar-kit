@@ -1,7 +1,7 @@
 export default {
   id: 'components-layout',
   route: '/components/layout/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Chrome Bar, Toolbars & Split Sash',
   description:
     'Lays out sidecar chrome with a 36px header bar (`.agy-chrome-bar`), a secondary filter toolbar (`.agy-toolbar`), and split-pane dividers (`<agy-split-sash>`, `bindSplitResize`) that report a 0 to 1 ratio on pointer drag and arrow keys. You apply the ratio to your panes.',

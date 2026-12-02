@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-server',
   route: '/sdk/server/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'HTTP Server & Asset Routes (`./server`)',
   description:
     'Creates the sidecar HTTP server (`createSidecarApp`), which runs with or without Antigravity, and registers its static files, UI routes and shell routes with `setupSidecarServer`.',

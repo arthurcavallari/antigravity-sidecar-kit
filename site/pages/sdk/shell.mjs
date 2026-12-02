@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-shell',
   route: '/sdk/shell/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Shell Runtime (`./shell` & `window.AgyShell`)',
   description:
     'Serves the `AGY_SHELL_CSS` token stylesheet and the `AGY_CLIENT_JS` browser runtime (`window.AgyShell`) for state-sync events, visibility polling, `urlSync` routing, and file downloads that work inside sandboxed iframes.',

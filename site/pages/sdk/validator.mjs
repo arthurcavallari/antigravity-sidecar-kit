@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-validator',
   route: '/sdk/validator/',
-  section: 'Backend & Plugin SDK',
+  section: 'Plugin & Tooling SDK',
   title: 'Manifest & Plugin Validator (`./validator`)',
   description:
     'Lints sidecar and plugin directories (`lintPluginOrSidecar`) and validates `sidecar.json` / `hub-manifest.json` objects, exported from both `./validator` and `./manifest-validator`.',

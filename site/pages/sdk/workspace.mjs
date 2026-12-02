@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-workspace',
   route: '/sdk/workspace/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Workspace & Trajectory Resolver (`./workspace`)',
   description:
     'Resolves which workspace a sidecar iframe belongs to (`resolveActiveWorkspace`), normalizes `file://` URIs across platforms (`normalizeWorkspacePath`), and matches workspace glob rules (`matchesWorkspaceRule`).',

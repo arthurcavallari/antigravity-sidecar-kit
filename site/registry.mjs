@@ -3,6 +3,7 @@
  */
 
 import overviewPage from './pages/getting-started/overview.mjs';
+import quickStartPage from './pages/getting-started/quick-start.mjs';
 import archetypesPage from './pages/getting-started/archetypes.mjs';
 import cliPage from './pages/getting-started/cli.mjs';
 import uiSetupPage from './pages/ui/setup.mjs';
@@ -43,13 +44,15 @@ import sdkModelsPage from './pages/sdk/models.mjs';
 
 export const NAV_SECTIONS = Object.freeze([
   'Getting Started',
-  'UI Foundations',
-  'Components',
-  'Backend & Plugin SDK',
+  'UI System',
+  'UI Components',
+  'Sidecar SDK',
+  'Plugin & Tooling SDK',
 ]);
 
 export const PAGES = Object.freeze([
   overviewPage,
+  quickStartPage,
   archetypesPage,
   cliPage,
   uiSetupPage,
@@ -73,6 +76,8 @@ export const PAGES = Object.freeze([
   sdkServerPage,
   sdkStateSyncPage,
   sdkRpcPage,
+  sdkBinaryStreamPage,
+  sdkModelsPage,
   sdkThemePage,
   sdkShellPage,
   sdkUiPage,
@@ -80,11 +85,9 @@ export const PAGES = Object.freeze([
   sdkSetupPage,
   sdkWorkspacePage,
   sdkLifecyclePage,
-  sdkScaffolderPage,
   sdkLauncherPage,
-  sdkValidatorPage,
   sdkHooksPage,
   sdkSkillRouterPage,
-  sdkBinaryStreamPage,
-  sdkModelsPage,
+  sdkScaffolderPage,
+  sdkValidatorPage,
 ]);

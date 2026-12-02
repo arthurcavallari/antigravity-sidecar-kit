@@ -1,7 +1,7 @@
 export default {
   id: 'components-inputs',
   route: '/components/inputs/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Inputs, Search & Select',
   description:
     'Styles a search box (`.agy-search-box`), pill select (`.agy-select`), text field (`.agy-input`), and labelled field helper (`renderField`) to match the search field in Antigravity\'s Customizations panel.',

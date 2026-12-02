@@ -1,7 +1,7 @@
 export default {
   id: 'components-cards',
   route: '/components/cards/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Cards & Section Bars',
   description:
     'Lays out sidecar items as cards (`.agy-card`) with header, title, meta and action slots, a highlight pulse (`.agy-card-highlight`), and grid section bars.',

@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-scaffolder',
   route: '/sdk/scaffolder/',
-  section: 'Backend & Plugin SDK',
+  section: 'Plugin & Tooling SDK',
   title: 'Archetype Scaffolder & Packaging (`./scaffolder`)',
   description:
     'Generates sidecar and plugin projects (`scaffoldProject`), builds plugin `.tgz` bundles (`buildPluginProject`), smoke-tests packaging (`runPackSmoke`), and creates Hangar `registry.json` entries and PRs.',

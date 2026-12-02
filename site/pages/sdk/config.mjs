@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-config',
   route: '/sdk/config/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Paths & Atomic Config Store (`./config`)',
   description:
     'Reads and writes Antigravity config files without a BOM or partial writes (`updateAgySidecarConfig`, `syncMcpServerConfig`) and resolves the OS paths they live in (`~/.gemini/config`, `app_storage.json`, `sidecar_data`).',

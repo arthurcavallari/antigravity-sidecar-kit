@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-setup',
   route: '/sdk/setup/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Installer & npx Bundler (`./setup`)',
   description:
     'Installs a sidecar from its own `setup.mjs` with `runSidecarSetup`: links (`--link`) or copies (`--copy`) it into `~/.gemini/config/sidecars/<id>`, enables it, and removes it with `--uninstall`.',

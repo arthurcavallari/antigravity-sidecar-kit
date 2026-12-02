@@ -133,7 +133,7 @@ export function renderPageHtml(page, ctx = {}) {
     headings.push({ id: hid, text: demo.heading });
     searchEntries.push({
       title: `${stripBackticks(page.title)} — ${stripBackticks(demo.heading)}`,
-      section: page.section || 'Components',
+      section: page.section || 'UI Components',
       route: page.route,
       hash: `#${hid}`,
       summary: stripBackticks(demo.description || ''),

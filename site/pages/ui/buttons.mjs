@@ -1,7 +1,7 @@
 export default {
   id: 'components-buttons',
   route: '/components/buttons/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Buttons & Icon Buttons',
   description:
     'Styles pill and icon buttons (`.agy-btn`, `.agy-icon-btn`) to match Antigravity\'s own Button component: five variants, four heights, and a `.spinning` state for icons.',
