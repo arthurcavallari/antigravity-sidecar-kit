@@ -485,6 +485,46 @@ describe('Task 5: agy-bin, build-plugin, and pack-smoke', () => {
           }),
         /agy-packcheck-missing|bin|ENOENT/i
       );
+
+      // Restore valid package.json and verify packed sidecar.json leak & strict-lint guards
+      pkg.bin = {
+        'antigravity-packcheck': './setup.mjs',
+        'agy-packcheck': './setup.mjs',
+      };
+      writeJsonNoBom(pkgPath, pkg);
+
+      const scJsonPath = join(sidecarDir, 'sidecar.json');
+      const cleanScJson = JSON.parse(readFileSync(scJsonPath, 'utf8'));
+
+      // 1. Machine-local path string in packed sidecar.json
+      writeJsonNoBom(scJsonPath, {
+        ...cleanScJson,
+        env: { LOCAL_CFG: 'C:\\Users\\alice\\secret-config.json' },
+      });
+      await assert.rejects(
+        () => runPackSmoke({ repoRoot: sidecarDir, kitRoot: KIT_ROOT, env: offlineEnv }),
+        /contains machine-local path strings/
+      );
+
+      // 2. Non-empty workspace_uris (without machine-local /Users/ or C:\ pattern)
+      writeJsonNoBom(scJsonPath, {
+        ...cleanScJson,
+        agent_permissions: { workspace_uris: ['file:///workspace/demo'] },
+      });
+      await assert.rejects(
+        () => runPackSmoke({ repoRoot: sidecarDir, kitRoot: KIT_ROOT, env: offlineEnv }),
+        /has non-empty workspace_uris/
+      );
+
+      // 3. Strict manifest lint failure on packed sidecar.json (unknown proto field)
+      writeJsonNoBom(scJsonPath, {
+        ...cleanScJson,
+        unknown_proto_field: true,
+      });
+      await assert.rejects(
+        () => runPackSmoke({ repoRoot: sidecarDir, kitRoot: KIT_ROOT, env: offlineEnv }),
+        /SIDECAR-DRIFT-04|strict/i
+      );
     } finally {
       removeLinkOrDir(tmp);
     }

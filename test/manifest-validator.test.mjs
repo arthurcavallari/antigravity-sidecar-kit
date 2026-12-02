@@ -270,6 +270,116 @@ describe('manifest-validator', () => {
         assert.equal(res.errors[0].ruleId, 'SIDECAR-DRIFT-04');
       }
     });
+
+    it('enforces cortex.proto unknown-key warnings across root, ui_config, views[i], and agent_permissions, plus oneof command/builtin parity', () => {
+      // All valid cortex.proto fields produce 0 errors and 0 warnings
+      const allKnown = validateSidecarJson({
+        command: 'node',
+        args: ['launch.mjs'],
+        arguments: ['--extra'],
+        disabled: false,
+        description: 'Proto-complete sidecar',
+        display_name: 'Proto Demo',
+        has_web_ui: true,
+        restart_policy: 'always',
+        env: { MODE: 'prod' },
+        ui_config: {
+          display_name: 'Proto Demo',
+          views: [
+            {
+              url: 'http://127.0.0.1:8080',
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+              path: '/',
+              title: 'Main',
+              file_extensions: ['.md'],
+              url_schemes: ['https'],
+              title_bar_style: 'SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN',
+            },
+          ],
+        },
+        agent_permissions: {
+          workspace_uris: [],
+          access_grants: ['command(git status)'],
+          allows_user_interactions: false,
+        },
+        sandbox: {
+          disable_sandbox: true,
+        },
+      });
+      assert.equal(allKnown.valid, true);
+      assert.equal(allKnown.errors.length, 0);
+      assert.equal(allKnown.warnings.length, 0);
+
+      // Empty command + non-empty builtin still violates oneof mode
+      const oneofEmptyCmd = validateSidecarJson({
+        command: '',
+        builtin: 'schedule',
+      });
+      assert.equal(oneofEmptyCmd.valid, false);
+      assert.match(oneofEmptyCmd.errors[0].message, /cannot specify both "command" and "builtin"/);
+
+      // Duplicate display_name + displayName on ui_config and duplicate snake+camel on views[i] error
+      const dupNested = validateSidecarJson({
+        command: 'node',
+        ui_config: {
+          display_name: 'A',
+          displayName: 'B',
+          views: [
+            {
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+              file_extensions: ['.md'],
+              fileExtensions: ['.txt'],
+              url_schemes: ['https'],
+              urlSchemes: ['http'],
+            },
+          ],
+        },
+      });
+      assert.equal(dupNested.valid, false);
+      assert.equal(dupNested.errors.length, 3);
+
+      // Unknown keys on root, ui_config, views[0], and agent_permissions emit SIDECAR-DRIFT-04 warnings
+      const unknownDir = mkdtempSync(join(tmpdir(), 'kit-proto-unknown-'));
+      try {
+        writeFileSync(join(unknownDir, 'launch.mjs'), 'export {};\n', 'utf8');
+        writeFileSync(
+          join(unknownDir, 'sidecar.json'),
+          JSON.stringify(
+            {
+              command: 'node',
+              args: ['launch.mjs'],
+              cwd: '.',
+              ui_config: {
+                extra_ui_key: true,
+                views: [
+                  {
+                    entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+                    icon: 'bolt',
+                  },
+                ],
+              },
+              agent_permissions: {
+                unknown_perm: true,
+              },
+            },
+            null,
+            2
+          ),
+          'utf8'
+        );
+
+        const defaultLint = lintPluginOrSidecar(unknownDir, { strict: false });
+        assert.equal(defaultLint.valid, true);
+        assert.equal(defaultLint.errors.length, 0);
+        assert.equal(defaultLint.warnings.length, 4);
+        assert.ok(defaultLint.warnings.every((w) => w.ruleId === 'SIDECAR-DRIFT-04'));
+
+        const strictLint = lintPluginOrSidecar(unknownDir, { strict: true });
+        assert.equal(strictLint.valid, false);
+      } finally {
+        rmSync(unknownDir, { recursive: true, force: true });
+      }
+    });
   });
 
   describe('validateHubManifest', () => {
@@ -362,11 +472,11 @@ describe('manifest-validator', () => {
             },
           }, null, 2)
         );
-        // Rules with VAR-RULE-01 (${PLUGIN_ROOT} and ${CLAUDE_PLUGIN_ROOT})
+        // Rules with VAR-RULE-01 (${PLUGIN_ROOT}/..., bare ${PLUGIN_ROOT}, and ${CLAUDE_PLUGIN_ROOT})
         mkdirSync(join(tmpDir, 'rules'), { recursive: true });
         writeFileSync(
           join(tmpDir, 'rules', 'AGENTS.md'),
-          'Read ${PLUGIN_ROOT}/skills/foo/SKILL.md and ${CLAUDE_PLUGIN_ROOT}/rules/bar.md\n'
+          'Read ${PLUGIN_ROOT}/skills/foo/SKILL.md and ${CLAUDE_PLUGIN_ROOT}/rules/bar.md from "${PLUGIN_ROOT}" ($CLAUDE_PLUGIN_ROOT)\n'
         );
 
         const first = lintPluginOrSidecar(tmpDir, { fix: false });
@@ -404,6 +514,7 @@ describe('manifest-validator', () => {
         const fixedRule = readFileSync(join(tmpDir, 'rules', 'AGENTS.md'), 'utf8');
         assert.match(fixedRule, /\.\/skills\/foo\/SKILL\.md/);
         assert.match(fixedRule, /\.\/rules\/bar\.md/);
+        assert.match(fixedRule, /from "\." \(\.\)/);
         assert.equal(fixedRule.includes('${PLUGIN_ROOT}'), false);
         assert.equal(fixedRule.includes('${CLAUDE_PLUGIN_ROOT}'), false);
       } finally {
@@ -422,8 +533,10 @@ describe('manifest-validator', () => {
         ['(mcp__a__x|mcp__b__y)', '(mcp_a_x|mcp_b_y)|call_mcp_tool|mcp_tool'],
         [
           '^mcp__[A-Za-z0-9._-]*[Ee][Xx][Aa][Bb][Ee][Aa][Mm][A-Za-z0-9._-]*__',
-          'call_mcp_tool|mcp_[A-Za-z0-9._-]*[Ee][Xx][Aa][Bb][Ee][Aa][Mm][A-Za-z0-9._-]*_.*|mcp_tool',
+          '^mcp_[A-Za-z0-9._-]*[Ee][Xx][Aa][Bb][Ee][Aa][Mm][A-Za-z0-9._-]*_.*|call_mcp_tool|mcp_tool',
         ],
+        ['mcp____srv__tool', 'call_mcp_tool|mcp_srv_tool|mcp_tool'],
+        ['^mcp____srv____tool__', '^mcp_srv_tool_.*|call_mcp_tool|mcp_tool'],
         ['.*mcp__.*', 'call_mcp_tool|mcp_tool'],
         ['mcp__bad__(', 'call_mcp_tool|mcp_tool'],
       ];

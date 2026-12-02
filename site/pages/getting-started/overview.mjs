@@ -189,7 +189,7 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: 'The SDK exposes 18 Node.js ≥ 20 ESM subpath entrypoints (`antigravity-sidecar-kit/<subpath>`) split across **Sidecar SDK** (HTTP server, SSE/MCP state sync, Connect RPC, theme/shell/UI builders, config, setup, workspace, lifecycle, launcher) and **Plugin & Tooling SDK** (`hooks`, `skill-router`, `scaffolder`, `validator`):',
+          text: 'The SDK exposes 19 Node.js ≥ 20 ESM subpath entrypoints (`antigravity-sidecar-kit/<subpath>`) split across **Sidecar SDK** (HTTP server, SSE/MCP state sync, Connect RPC, theme/shell/UI builders, config, setup, workspace, lifecycle, launcher) and **Plugin & Tooling SDK** (`hooks`, `skill-router`, `scaffolder`, `validator`, `scanner`):',
         },
         {
           type: 'gallery',

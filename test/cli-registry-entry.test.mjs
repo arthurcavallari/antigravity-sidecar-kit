@@ -1696,4 +1696,51 @@ describe('Task 6: registry-entry & Hangar tier inference', () => {
       removeLinkOrDir(tmp);
     }
   });
+
+  it('shares TIERS and inferPluginTier with lib/capability-scanner.mjs, strips comments, avoids postMessage new-conversation false positives, and floors non-Node sidecar commands at TIER_2', async () => {
+    const scannerMod = await import('../lib/capability-scanner.mjs');
+    const regMod = await import('../lib/cli/registry-entry.mjs');
+    assert.equal(regMod.TIERS, scannerMod.TIERS);
+    assert.equal(regMod.inferPluginTier, scannerMod.inferPluginTier);
+
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-reg-shared-scanner-'));
+    try {
+      const plugDir = join(tmp, 'agy-clean-comments');
+      mkdirSync(join(plugDir, 'ui'), { recursive: true });
+      writeJsonNoBom(join(plugDir, 'plugin.json'), {
+        name: 'agy-clean-comments',
+        description: 'comment & postMessage check',
+        version: '1.0.0',
+      });
+      writeFileSync(
+        join(plugDir, 'ui', 'widget.js'),
+        [
+          '// sidecar.agent.sendMessage("in-comment")',
+          '/* ui/message */',
+          "window.parent.postMessage({ type: 'new-conversation' }, '*');",
+        ].join('\n'),
+        'utf8'
+      );
+      assert.equal(inferPluginTier(plugDir).tier, 'TIER_1_TELEMETRY');
+
+      const pyScRepo = join(tmp, 'antigravity-py-worker');
+      scaffolder.scaffoldProject({
+        name: 'py-worker',
+        archetype: 'sidecar-ui',
+        targetDir: pyScRepo,
+        github: 'octocat',
+      });
+      const pyScPath = join(pyScRepo, 'sidecar.json');
+      const pyScJson = JSON.parse(readFileSync(pyScPath, 'utf8'));
+      writeJsonNoBom(pyScPath, { ...pyScJson, command: 'python3', args: ['worker.py'] });
+      writeFileSync(join(pyScRepo, 'worker.py'), '# sidecar.agent.sendMessage("comment")\nprint("ok")\n', 'utf8');
+      assert.equal(
+        buildRegistryEntry({ repoRoot: pyScRepo, kitRoot: KIT_ROOT, agyValidate: false })
+          .capabilityTier,
+        'TIER_2_LOCAL_TOOLING'
+      );
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
 });

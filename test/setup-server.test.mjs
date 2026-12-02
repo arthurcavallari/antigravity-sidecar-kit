@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -17,7 +18,13 @@ import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readJsonSafe, writeJsonNoBom } from '../lib/config.mjs';
-import { isRealDirectory, removeLinkOrDir, resolvePermanentLinkSource, runSidecarSetup } from '../lib/setup.mjs';
+import {
+  configureRepoGitHooks,
+  isRealDirectory,
+  removeLinkOrDir,
+  resolvePermanentLinkSource,
+  runSidecarSetup,
+} from '../lib/setup.mjs';
 import vm from 'node:vm';
 import {
   FALLBACK_PRELOAD_JS,
@@ -1129,6 +1136,77 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       });
       assert.equal(scopedSnap, join(realpathSync(scopedPackages), 'scoped-panel@1.0.0'));
       assert.equal(existsSync(join(scopedSnap, 'node_modules', 'antigravity-sidecar-kit', 'site')), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('configureRepoGitHooks sets core.hooksPath to .githooks when .git and .githooks exist and handles missing dirs or git errors cleanly', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kit-githooks-cfg-'));
+    try {
+      const repoDir = join(dir, 'repo');
+      mkdirSync(repoDir, { recursive: true });
+
+      // Missing .git and .githooks -> false without calling execFn
+      let called = false;
+      assert.equal(
+        configureRepoGitHooks(repoDir, {
+          execFn: () => {
+            called = true;
+          },
+        }),
+        false
+      );
+      assert.equal(called, false);
+
+      const cleanGitEnv = { ...process.env };
+      for (const k of [
+        'GIT_DIR',
+        'GIT_WORK_TREE',
+        'GIT_INDEX_FILE',
+        'GIT_COMMON_DIR',
+        'GIT_OBJECT_DIRECTORY',
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      ]) {
+        delete cleanGitEnv[k];
+      }
+
+      // .git only (missing .githooks) -> false
+      execFileSync('git', ['init'], { cwd: repoDir, env: cleanGitEnv, stdio: 'pipe' });
+      execFileSync('git', ['config', 'commit.gpgsign', 'false'], {
+        cwd: repoDir,
+        env: cleanGitEnv,
+        stdio: 'pipe',
+      });
+      assert.equal(
+        configureRepoGitHooks(repoDir, {
+          execFn: () => {
+            called = true;
+          },
+        }),
+        false
+      );
+      assert.equal(called, false);
+
+      // Both .git and .githooks -> sets core.hooksPath = .githooks and returns true
+      mkdirSync(join(repoDir, '.githooks'), { recursive: true });
+      assert.equal(configureRepoGitHooks(repoDir), true);
+      const hooksPath = execFileSync('git', ['config', '--get', 'core.hooksPath'], {
+        cwd: repoDir,
+        env: cleanGitEnv,
+        encoding: 'utf8',
+      }).trim();
+      assert.equal(hooksPath, '.githooks');
+
+      // Swallows execFn failure and returns false
+      assert.equal(
+        configureRepoGitHooks(repoDir, {
+          execFn: () => {
+            throw new Error('git unavailable');
+          },
+        }),
+        false
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

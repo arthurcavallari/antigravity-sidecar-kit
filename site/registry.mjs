@@ -38,6 +38,7 @@ import sdkLifecyclePage from './pages/sdk/lifecycle.mjs';
 import sdkScaffolderPage from './pages/sdk/scaffolder.mjs';
 import sdkLauncherPage from './pages/sdk/launcher.mjs';
 import sdkValidatorPage from './pages/sdk/validator.mjs';
+import sdkScannerPage from './pages/sdk/scanner.mjs';
 import sdkHooksPage from './pages/sdk/hooks.mjs';
 import sdkSkillRouterPage from './pages/sdk/skill-router.mjs';
 import sdkBinaryStreamPage from './pages/sdk/binary-stream.mjs';
@@ -94,4 +95,5 @@ export const PAGES = Object.freeze([
   withSource(sdkSkillRouterPage, 'site/pages/sdk/skill-router.mjs'),
   withSource(sdkScaffolderPage, 'site/pages/sdk/scaffolder.mjs'),
   withSource(sdkValidatorPage, 'site/pages/sdk/validator.mjs'),
+  withSource(sdkScannerPage, 'site/pages/sdk/scanner.mjs'),
 ]);

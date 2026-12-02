@@ -25,6 +25,7 @@ const FOUNDATION_FILES = new Set([
   'lib/workspace.mjs',
   'lib/model-catalog.mjs',
   'lib/skill-router.mjs',
+  'lib/capability-scanner.mjs',
 ]);
 
 const SYSTEM_FILES = new Set([

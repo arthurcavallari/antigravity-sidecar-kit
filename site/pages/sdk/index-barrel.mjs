@@ -5,6 +5,7 @@ import * as hooksMod from '../../../lib/hooks.mjs';
 import * as launcherMod from '../../../lib/launcher.mjs';
 import * as lifecycleMod from '../../../lib/lifecycle.mjs';
 import * as validatorMod from '../../../lib/manifest-validator.mjs';
+import * as scannerMod from '../../../lib/capability-scanner.mjs';
 import * as modelsMod from '../../../lib/model-catalog.mjs';
 import * as rpcMod from '../../../lib/rpc.mjs';
 import * as scaffolderMod from '../../../lib/scaffolder.mjs';
@@ -32,6 +33,7 @@ const SUBPATH_MODULES = [
   ['./launcher', 'launcher', launcherMod, 'Starts the sidecar as a child process and serves a diagnostic HTML page if it fails to start'],
   ['./validator', 'validator', validatorMod, 'Lints sidecar and plugin directories and validates sidecar.json and hub-manifest.json objects'],
   ['./manifest-validator', 'validator', validatorMod, 'Re-exports ./validator (lintPluginOrSidecar, validateSidecarJson, validateHubManifest)'],
+  ['./scanner', 'scanner', scannerMod, 'Scans sidecar and plugin capability tiers, strips comments, detects machine-local paths, and guards symlinks'],
   ['./hooks', 'hooks', hooksMod, 'Reads hook stdin envelopes, formats cross-harness results, and manages a per-session state store'],
   ['./skill-router', 'skill-router', skillRouterMod, 'Indexes SKILL.md YAML manifests and scores prompt, path, import, and bash signals per turn'],
   ['./binary-stream', 'binary-stream', binaryStreamMod, 'Frames 5-byte Connect stream packets and attaches authenticated RFC 6455 WebSocket routes'],
@@ -59,7 +61,7 @@ export default {
   section: 'Sidecar SDK',
   title: 'SDK Subpath & Barrel Index',
   description:
-    'Maps each of the 18 library subpath entrypoints (`antigravity-sidecar-kit/<subpath>`), the `./cli` executable entrypoint, and the root `.` barrel to the symbols it exports.',
+    'Maps each of the 19 library subpath entrypoints (`antigravity-sidecar-kit/<subpath>`), the `./cli` executable entrypoint, and the root `.` barrel to the symbols it exports.',
   subpaths: ['.', './cli'],
   coveredExports: {
     '.': rootKeys,
