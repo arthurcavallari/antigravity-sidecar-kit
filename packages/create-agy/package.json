@@ -30,7 +30,7 @@
     "create-agy": "bin/cli.mjs"
   },
   "dependencies": {
-    "antigravity-sidecar-kit": "^1.10.1"
+    "antigravity-sidecar-kit": "^1.11.0"
   },
   "keywords": [
     "create",
