@@ -153,10 +153,11 @@ describe('lib/scaffolder/naming.mjs', () => {
       'antigravity-hangar',
       'agy-hangar',
       'antigravity-sidecar-hub',
+      'agy-sidecar-hub',
       '@acme/hangar',
       '@acme/sidecar-hub',
     ]) {
-      for (const archetype of ['sidecar-ui', 'sidecar-mcp']) {
+      for (const archetype of ['sidecar-ui', 'sidecar-mcp', 'plugin', 'plugin-sidecar']) {
         assert.throws(
           () => resolveProjectNames({ name: reserved, archetype }),
           /reserved/i,
@@ -164,6 +165,15 @@ describe('lib/scaffolder/naming.mjs', () => {
         );
       }
     }
+    assert.throws(
+      () => resolveProjectNames({ name: 'notes', archetype: 'plugin', pkgName: 'hangar' }),
+      /reserved/i
+    );
+
+    const snake = resolveProjectNames({ name: 'my_plugin--two', archetype: 'plugin' });
+    assert.equal(snake.id, 'my-plugin-two');
+    assert.equal(snake.pluginName, 'agy-my-plugin-two');
+    assert.match(snake.pluginName, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
     for (const hostile of [
       '',
@@ -182,6 +192,10 @@ describe('lib/scaffolder/naming.mjs', () => {
       '..',
       '.hidden',
       '---',
+      '-help',
+      '--help',
+      '-y',
+      '@acme/-bad',
     ]) {
       assert.throws(
         () => resolveProjectNames({ name: hostile, archetype: 'sidecar-ui' }),
@@ -339,6 +353,17 @@ describe('lib/scaffolder/base-layer.mjs & workflows', () => {
         }),
       /pluginName/i
     );
+    assert.throws(
+      () =>
+        buildBaseLayer({
+          archetype: 'plugin',
+          id: 'porter',
+          pkgName: 'agy-porter',
+          folderName: 'agy-porter',
+          pluginName: 'agy_porter',
+        }),
+      /pluginName/i
+    );
   });
 
   it('builds package.json repository metadata conditionally on githubOwner', () => {
@@ -386,5 +411,69 @@ describe('lib/scaffolder/base-layer.mjs & workflows', () => {
         }),
       /github/i
     );
+  });
+
+  it('hardens repo publish*.yml and scaffolded release-*.yml workflows against split-brain tags, cancelled test runs, and custom pluginDir', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const repoRoot = resolve(import.meta.dirname, '..');
+
+    const publishMain = readFileSync(resolve(repoRoot, '.github/workflows/publish.yml'), 'utf8');
+    const publishCreateAgy = readFileSync(resolve(repoRoot, '.github/workflows/publish-create-agy.yml'), 'utf8');
+    const publishCreate = readFileSync(resolve(repoRoot, '.github/workflows/publish-create.yml'), 'utf8');
+
+    const sidecarNames = resolveProjectNames({ name: 'notes', archetype: 'sidecar-mcp' });
+    const releaseSidecar = buildBaseLayer({
+      archetype: 'sidecar-mcp',
+      ...sidecarNames,
+      authorName: 'Jane Doe',
+      ci: true,
+    }).get('.github/workflows/release.yml');
+
+    const pluginNames = resolveProjectNames({ name: 'porter', archetype: 'plugin' });
+    const releasePlugin = buildBaseLayer({
+      archetype: 'plugin',
+      ...pluginNames,
+      authorName: 'Octo Cat',
+      githubOwner: 'octocat',
+      ci: true,
+    }).get('.github/workflows/release.yml');
+
+    for (const [label, yml] of [
+      ['publish.yml', publishMain],
+      ['publish-create-agy.yml', publishCreateAgy],
+      ['publish-create.yml', publishCreate],
+      ['release-sidecar.yml', releaseSidecar],
+      ['release-plugin.yml', releasePlugin],
+    ]) {
+      assert.match(yml, /actions:\s*read/, `${label} must grant actions: read for gh run list`);
+      assert.equal(/checks:\s*write/.test(yml), false, `${label} must not request checks: write`);
+      assert.equal(yml.includes('check-runs'), false, `${label} must not spoof check-runs`);
+      assert.match(yml, /RELEASE_TOKEN/, `${label} must push via RELEASE_TOKEN`);
+
+      const mainPushIdx = yml.indexOf('HEAD:main');
+      const tagPushIdx = yml.indexOf('refs/tags/');
+      assert.ok(mainPushIdx > 0 && tagPushIdx > mainPushIdx, `${label} must push HEAD:main before refs/tags/`);
+
+      // Must tolerate superseded cancelled test.yml runs by checking running == 0 and latest == success
+      assert.equal(
+        yml.includes('select(.status != "completed" or .conclusion != "success")'),
+        false,
+        `${label} must not fail when an older superseded test.yml run was cancelled`
+      );
+      assert.match(yml, /\.\[0\]\.conclusion/, `${label} must inspect latest test.yml run conclusion`);
+      assert.match(yml, /if:\s*env\.IS_DISPATCH\s*!=\s*'true'/, `${label} must gate publish steps on tag push`);
+    }
+
+    assert.match(
+      publishMain,
+      /deploy-docs:[\s\S]*?if:\s*needs\.publish\.outputs\.release_tag\s*!=\s*''/,
+      'publish.yml deploy-docs must be skipped on workflow_dispatch when release_tag is empty'
+    );
+
+    // release-plugin.yml must dynamically resolve agyPlugin.pluginDir and avoid duplicate npm run build:plugin before test:pack
+    assert.match(releasePlugin, /agyPlugin/);
+    assert.equal(releasePlugin.includes('- run: npm run build:plugin'), false);
+    assert.match(releasePlugin, /build-plugin --json/);
   });
 });

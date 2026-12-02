@@ -1,4 +1,14 @@
 /* Antigravity Sidecar Kit Dialogs, Pagination, Inline TOC & Responsive Shell */
+html:not([data-js]) .docs-nav-heading {
+  cursor: default;
+  pointer-events: none;
+}
+
+html:not([data-js]) .docs-nav-chevron,
+.docs-search-label-short {
+  display: none;
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -68,7 +78,7 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   width: min(580px, calc(100dvw - 24px));
-  max-height: min(480px, calc(100dvh - 64px));
+  max-height: min(500px, calc(100dvh - 64px));
   margin: 8vh auto auto;
   padding: 0;
   border: 1px solid var(--docs-border, var(--agy-rule));
@@ -93,6 +103,15 @@ dialog::backdrop {
   overflow-y: auto;
 }
 
+.docs-search-group-label {
+  padding: 6px 10px 3px;
+  font-size: calc(0.6875rem * var(--docs-font-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--docs-muted, var(--agy-ink-faint));
+}
+
 .docs-search-empty {
   padding: 20px 12px;
   text-align: center;
@@ -104,10 +123,10 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 6px;
   color: var(--agy-ink);
-  font-size: calc(0.9375rem * var(--docs-font-scale, 1));
+  font-size: calc(0.90625rem * var(--docs-font-scale, 1));
   text-decoration: none;
 }
 
@@ -115,13 +134,20 @@ dialog::backdrop {
   background: var(--agy-control);
 }
 
-.docs-search-item-sec {
-  font-size: calc(0.75rem * var(--docs-font-scale, 1));
-  color: var(--agy-accent);
+.docs-search-item-sum {
+  font-size: calc(0.8125rem * var(--docs-font-scale, 1));
+  color: var(--docs-muted, var(--agy-ink-faint));
 }
 
-.docs-search-item-sum {
-  font-size: calc(0.84375rem * var(--docs-font-scale, 1));
+.docs-search-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--docs-border, var(--agy-rule));
+  background: var(--agy-sunken);
+  border-radius: 0 0 12px 12px;
+  font-size: calc(0.75rem * var(--docs-font-scale, 1));
   color: var(--docs-muted, var(--agy-ink-faint));
 }
 
@@ -159,6 +185,10 @@ dialog::backdrop {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 14px;
+}
+
+.docs-drawer-actions .docs-theme-select {
+  width: 100%;
 }
 
 @media (pointer: coarse) {
@@ -235,7 +265,7 @@ dialog::backdrop {
 @media (max-width: 640px) {
   .docs-header {
     gap: 8px;
-    padding: 0 10px;
+    padding: 0 12px;
   }
 
   .docs-header-left {
@@ -249,19 +279,24 @@ dialog::backdrop {
   }
 
   .docs-header-center {
-    flex: 0 1 88px;
+    flex: 0 0 auto;
+    max-width: none;
   }
 
   .docs-search-trigger {
     min-height: 36px;
-    padding: 0 10px;
+    padding: 0 12px;
   }
 
-  .docs-theme-select {
-    min-height: 36px;
-    max-width: 158px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .docs-search-label-full {
+    display: none;
+  }
+
+  .docs-search-label-short {
+    display: inline;
+  }
+
+  .docs-header-right {
+    display: none;
   }
 }

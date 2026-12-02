@@ -9,22 +9,47 @@ import { BUILT_IN_THEMES } from '../lib/theme.mjs';
 import { attachAgyUI } from '../lib/ui.mjs';
 import { buildDocsSite } from '../scripts/build-docs.mjs';
 import { attachDocsDemos } from '../site/demos/index.mjs';
-import { PAGES } from '../site/registry.mjs';
+import { NAV_SECTIONS, PAGES } from '../site/registry.mjs';
 
-describe('Task 2: Getting Started & UI Foundations pages and live demos', () => {
-  it('builds all 7 foundation routes covering 4 archetypes, 5 CLI commands, 18 themes, all built-in icons, and core AgyUI helpers', () => {
+describe('Task 2: Getting Started & UI System pages, 5-section IA, and live demos', () => {
+  it('organizes sidebar into 5 sections and builds all 8 Getting Started + UI System routes including standalone Quick Start and custom-CSS guidance', () => {
     const outDir = mkdtempSync(join(tmpdir(), 'agy-docs-foundations-'));
     try {
+      assert.deepEqual(NAV_SECTIONS, [
+        'Getting Started',
+        'UI System',
+        'UI Components',
+        'Sidecar SDK',
+        'Plugin & Tooling SDK',
+      ]);
+      for (const page of PAGES) {
+        assert.ok(
+          NAV_SECTIONS.includes(page.section),
+          `Page ${page.route} has unrecognized section "${page.section}"`
+        );
+      }
+      for (const sec of NAV_SECTIONS) {
+        assert.ok(
+          PAGES.filter((p) => p.section === sec).length >= 4,
+          `Section "${sec}" must contain at least 4 pages`
+        );
+      }
+
       buildDocsSite({ outDir });
       const expectedRoutes = [
         ['index.html', '/'],
+        ['getting-started/quick-start/index.html', '/getting-started/quick-start/'],
         ['getting-started/archetypes/index.html', '/getting-started/archetypes/'],
         ['getting-started/cli/index.html', '/getting-started/cli/'],
+        ['getting-started/llms/index.html', '/getting-started/llms/'],
         ['ui/setup/index.html', '/ui/setup/'],
         ['ui/themes/index.html', '/ui/themes/'],
         ['ui/icons/index.html', '/ui/icons/'],
         ['ui/tagged-jsx/index.html', '/ui/tagged-jsx/'],
       ];
+      for (const page of PAGES) {
+        assert.ok(page.sourcePath?.startsWith('site/pages/'), `Page ${page.route} missing sourcePath`);
+      }
       for (const [relFile, route] of expectedRoutes) {
         assert.ok(PAGES.some((p) => p.route === route), `PAGES includes ${route}`);
         const html = readFileSync(join(outDir, relFile), 'utf8');
@@ -33,11 +58,37 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
 
       const rootHtml = readFileSync(join(outDir, 'index.html'), 'utf8');
       assert.doesNotMatch(rootHtml, /docs-demo-card/, 'Overview page avoids demo-card chrome');
-      assert.match(rootHtml, /id="quick-start"/);
+      assert.match(rootHtml, /<title>Overview — Antigravity Sidecar Kit<\/title>/);
+      assert.match(rootHtml, /id="mental-model"/);
+      assert.match(rootHtml, /id="architecture-layers"/);
       assert.match(rootHtml, /id="component-catalog"/);
       assert.match(rootHtml, /id="sdk-modules"/);
+      assert.match(rootHtml, /href="\.\/getting-started\/quick-start\/index\.html"/);
       assert.match(rootHtml, /<article class="agy-card docs-gallery-card">/);
       assert.match(rootHtml, /<a class="docs-card-link" href="\.\/components\/tabs\/index\.html">/);
+
+      const quickStartHtml = readFileSync(join(outDir, 'getting-started/quick-start/index.html'), 'utf8');
+      assert.match(quickStartHtml, /<title>Quick Start — Antigravity Sidecar Kit<\/title>/);
+      assert.match(quickStartHtml, /npm create agy/);
+      assert.match(quickStartHtml, /127\.0\.0\.1/);
+      assert.match(quickStartHtml, /npm run setup/);
+      assert.match(quickStartHtml, /agy plugin install/);
+      assert.match(quickStartHtml, /lint --strict/);
+      assert.match(quickStartHtml, /pack-smoke/);
+      assert.match(quickStartHtml, /data-sync-key="target-kind"/);
+      assert.match(quickStartHtml, /data-demo-mount="quickstart-starter-panel"/);
+
+      const llmsGuideHtml = readFileSync(join(outDir, 'getting-started/llms/index.html'), 'utf8');
+      assert.match(llmsGuideHtml, /href="\.\.\/\.\.\/llms\.txt"/);
+      assert.match(llmsGuideHtml, /href="\.\.\/\.\.\/llms-full\.txt"/);
+
+      const uiSetupHtml = readFileSync(join(outDir, 'ui/setup/index.html'), 'utf8');
+      assert.match(uiSetupHtml, /id="standalone-shell-only"/);
+      assert.match(uiSetupHtml, /registerUi:\s*false|<span[^>]*>registerUi<\/span>/);
+
+      const themesHtmlCheck = readFileSync(join(outDir, 'ui/themes/index.html'), 'utf8');
+      assert.match(themesHtmlCheck, /id="standalone-custom-css"/);
+      assert.match(themesHtmlCheck, /color-scheme/);
 
       const archHtml = readFileSync(join(outDir, 'getting-started/archetypes/index.html'), 'utf8');
       for (const arch of ARCHETYPES) {
@@ -104,13 +155,17 @@ describe('Task 2: Getting Started & UI Foundations pages and live demos', () => 
       },
     };
 
-    for (const demoId of ['themes-matrix', 'themes-tokens-live', 'icons-gallery', 'jsx-reactive-list']) {
+    for (const demoId of ['quickstart-starter-panel', 'themes-matrix', 'themes-tokens-live', 'icons-gallery', 'jsx-reactive-list']) {
       assert.equal(typeof demos[demoId], 'function', `demo ${demoId} registered`);
       const stage = doc.createElement('div');
       doc.body.appendChild(stage);
       demos[demoId](stage, ctx);
       assert.ok(stage.childNodes.length > 0, `demo ${demoId} rendered DOM children`);
     }
+
+    const addEventBtn = doc.querySelector('[data-quickstart-add]');
+    assert.ok(addEventBtn, 'quickstart starter preview renders interactive add button');
+    addEventBtn.click();
 
     const gallery = win.AgyDocsGallery || {};
     const expectedGalleryIds = [

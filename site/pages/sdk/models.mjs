@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-models',
   route: '/sdk/models/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Model Catalog (`./models`)',
   description:
     'Parses Language Server model lists (`parseAvailableModelsCatalog`) into lookup maps, a persistable snapshot, thinking efforts, context ceilings and flagship/fast family labels, with built-in label defaults when the response lacks matching models.',
@@ -42,7 +42,7 @@ const [availRes, modelConfigData] = await Promise.all([
   callLsRpc('GetCascadeModelConfigData', {}),
 ]);
 const catalog = parseAvailableModelsCatalog(availRes, modelConfigData);
-// catalog.byId.get(id), catalog.orderedModelIds, catalog.defaultAgentModelId, catalog.families.geminiFlagship, catalog.snapshot`,
+// catalog: { byId, orderedModelIds, defaultAgentModelId, families, snapshot }`,
         },
       ],
     },

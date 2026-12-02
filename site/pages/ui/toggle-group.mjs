@@ -1,7 +1,7 @@
 ﻿export default {
   id: 'components-toggle-group',
   route: '/components/toggle-group/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Toggle Group',
   description:
     'Renders a segmented pill selector (`<agy-toggle-group>`, `createToggleGroup`) in inline or equal-column grid layouts, with count pills and roving tabindex.',

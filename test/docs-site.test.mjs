@@ -253,12 +253,21 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
     const searchIdx = JSON.parse(readFileSync(join(outDir, 'assets/search-index.json'), 'utf8'));
     assert.ok(searchIdx.length >= PAGES.length);
     for (const entry of searchIdx) {
+      assert.doesNotMatch(entry.summary || '', /\]\(/, `Raw markdown link leaked into search summary on ${entry.route}: ${entry.summary}`);
       const targetHtml = join(outDir, routeToRelHtml(entry.route));
       assert.equal(existsSync(targetHtml), true);
       if (entry.hash) {
         assert.equal(getIdsForFile(targetHtml).has(entry.hash.replace(/^#/, '')), true);
       }
     }
+
+    const quickStartHtml = readFileSync(join(outDir, 'getting-started/quick-start/index.html'), 'utf8');
+    assert.doesNotMatch(quickStartHtml, /subscribeStateSyncEvents\(\(\{\s*state\s*\}\)/, 'subscribeStateSyncEvents passes (state, version), not ({ state })');
+    const serverSdkHtml = readFileSync(join(outDir, 'sdk/server/index.html'), 'utf8');
+    assert.doesNotMatch(serverSdkHtml, /\{\s*&quot;\/&quot;:\s*&quot;index\.html&quot;\s*\}/, 'assets map values must be [relPath, mime] tuples, not bare strings');
+    const launcherSdkHtml = readFileSync(join(outDir, 'sdk/launcher/index.html'), 'utf8');
+    assert.match(launcherSdkHtml, /process\.cwd\(\)/);
+    assert.match(launcherSdkHtml, /maxOutputChars/);
 
     assert.equal(existsSync(join(outDir, '.nojekyll')), true);
     const llms = readFileSync(join(outDir, 'llms.txt'), 'utf8');
@@ -267,6 +276,43 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
     for (const page of PAGES) {
       assert.ok(llms.includes(page.title));
       assert.ok(llmsFull.includes(page.title));
+      assert.ok(page.sourcePath && existsSync(join(ROOT, page.sourcePath)), `Missing sourcePath file for ${page.route}`);
+      const pageHtmlPath = join(outDir, routeToRelHtml(page.route));
+      assert.ok(existsSync(join(dirname(pageHtmlPath), 'index.md')), `Missing index.md for ${page.route}`);
+
+      // Gate A: Zero unparsed **bold** delimiters outside <code>/<pre>/<script> in rendered HTML
+      const { document } = parseHTML(readFileSync(pageHtmlPath, 'utf8'));
+      for (const el of document.querySelectorAll('p, li, h1, h2, h3, td, th, .docs-callout-body')) {
+        const clone = el.cloneNode(true);
+        for (const codeEl of clone.querySelectorAll('code, pre, script')) codeEl.remove();
+        assert.doesNotMatch(clone.textContent || '', /\*\*/, `Unparsed ** markdown on ${page.route}: "${clone.textContent}"`);
+      }
+
+      // Gate B: Every snippet and code-block line <= 96 chars to prevent desktop horizontal clipping
+      const checkCodeLines = (code, ctxLabel) => {
+        for (const [i, line] of String(code || '').split(/\r?\n/).entries()) {
+          assert.ok(line.length <= 96, `${page.route} (${ctxLabel}:${i + 1}) exceeds 96 chars (${line.length}): ${line}`);
+        }
+      };
+      for (const d of page.demos || []) {
+        for (const s of d.snippets || []) checkCodeLines(s.code, `demo:${d.id}:${s.label}`);
+      }
+      for (const sec of page.sections || []) {
+        for (const b of sec.blocks || []) {
+          if (b.type === 'code') checkCodeLines(b.code, `sec:${sec.id}:${b.label || 'code'}`);
+          if (b.type === 'code-tabs') {
+            for (const t of b.tabs || []) checkCodeLines(t.code, `tabs:${sec.id}:${t.label}`);
+          }
+        }
+      }
+
+      // Gate C: Every API table signature/type cell <= 140 chars (options belong in dedicated tables/prose)
+      for (const tbl of page.apiTables || []) {
+        for (const row of tbl.rows || []) {
+          const sig = String(row[1] || '');
+          assert.ok(sig.length <= 140, `${page.route} (${tbl.id}:${row[0]}) signature exceeds 140 chars (${sig.length})`);
+        }
+      }
     }
   });
 

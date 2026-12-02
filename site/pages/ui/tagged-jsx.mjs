@@ -1,7 +1,7 @@
 export default {
   id: 'ui-tagged-jsx',
   route: '/ui/tagged-jsx/',
-  section: 'UI Foundations',
+  section: 'UI System',
   title: 'HTML Templates (`AgyUI.html`) & Core Runtime',
   description:
     'Build DOM with the `AgyUI.html` tagged template, the `el`/`h` hyperscript helper, `apiCall`, and the host visibility helpers.',
@@ -33,17 +33,25 @@ export default {
         {
           label: 'AgyUI.html template',
           lang: 'js',
-          code: `const { html, clear } = window.AgyUI; // needs 'controls' (<agy-switch>) and 'surfaces' (.agy-card)
+          code: `const { html, clear } = window.AgyUI; // requires 'controls' & 'surfaces'
 let items = [{ id: 1, text: 'First item', done: false }];
 let draft = '';
+const addItem = (root) => {
+  if (!draft.trim()) return;
+  items = [...items, { id: Date.now(), text: draft.trim(), done: false }];
+  draft = '';
+  render(root);
+};
 function render(root) {
   clear(root);
   root.appendChild(html\`<div class="agy-card">
     <input class="agy-input" .value=\${draft} onInput=\${(e) => { draft = e.target.value; }} />
-    <button type="button" class="agy-btn agy-btn-primary"
-      onClick=\${() => { if (draft.trim()) { items = [...items, { id: Date.now(), text: draft.trim(), done: false }]; draft = ''; render(root); } }}>Add</button>
+    <button type="button" class="agy-btn agy-btn-primary" onClick=\${() => addItem(root)}>
+      Add
+    </button>
     \${items.map((it) => html\`<div>
-      <agy-switch size="sm" ?checked=\${it.done} onChange=\${(ev) => { it.done = ev.detail.checked; render(root); }}></agy-switch>
+      <agy-switch size="sm" ?checked=\${it.done}
+        onChange=\${(ev) => { it.done = ev.detail.checked; render(root); }}></agy-switch>
       <span>\${it.text}</span>
     </div>\`)}
   </div>\`);

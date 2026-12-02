@@ -12,7 +12,7 @@ import { BUILT_IN_THEMES, computeRelativeLuminance, parseCssColor, resolveHostTh
 import { AGY_UI_CSS, AGY_UI_JS } from '../lib/ui.mjs';
 import { buildDocsDemosJs } from '../site/demos/index.mjs';
 import { NAV_SECTIONS, PAGES } from '../site/registry.mjs';
-import { renderLlmsFiles } from '../site/render-llms.mjs';
+import { renderLlmsFiles, renderPageMarkdown } from '../site/render-llms.mjs';
 import { renderPageHtml } from '../site/render-page.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -175,10 +175,10 @@ export function buildDocsSite(options = {}) {
   const themesMatrix = buildThemesMatrix();
   const themesJs = `window.AGY_DOCS_THEMES = ${JSON.stringify(themesMatrix)};\n`;
 
-  const docsCss = ['docs-shell.css', 'docs-content.css', 'docs-demos.css', 'docs-responsive.css']
+  const docsCss = ['docs-shell.css', 'docs-content.css', 'docs-tables.css', 'docs-demos.css', 'docs-responsive.css']
     .map((f) => readFileSync(join(SITE_ASSETS_DIR, f), 'utf8'))
     .join('\n');
-  const docsClientJs = ['docs-client.js', 'docs-search.js']
+  const docsClientJs = ['docs-client.js', 'docs-snippets.js', 'docs-search.js', 'docs-nav.js']
     .map((f) => readFileSync(join(SITE_ASSETS_DIR, f), 'utf8'))
     .join('\n');
 
@@ -192,17 +192,19 @@ export function buildDocsSite(options = {}) {
   writeFileSync(join(assetsDir, 'docs-client.js'), docsClientJs, 'utf8');
   writeFileSync(join(outDir, '.nojekyll'), '', 'utf8');
 
+  const navSections = options.navSections || NAV_SECTIONS;
   const allSearchEntries = [];
   for (const page of pages) {
     const { html, searchEntries } = renderPageHtml(page, {
       pages,
-      navSections: NAV_SECTIONS,
+      navSections,
       version: pkg.version,
       devReload,
     });
     const outPath = routeToFilePath(outDir, page.route);
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, html, 'utf8');
+    writeFileSync(join(dirname(outPath), 'index.md'), `${renderPageMarkdown(page, siteUrl)}\n`, 'utf8');
     allSearchEntries.push(...searchEntries);
   }
 

@@ -1,2 +1,3 @@
 #!/usr/bin/env node
-import 'antigravity-sidecar-kit/cli';
+process.env.AGY_CREATE_LAUNCHER = '1';
+await import('antigravity-sidecar-kit/cli');

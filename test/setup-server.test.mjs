@@ -1104,6 +1104,38 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
           }),
         /packagesDir must not be inside repoRoot/i
       );
+
+      // 5. P1-9: blocks ../ traversal in sidecarId or package.json#name without deleting sibling directories, and strips @scope/
+      const victimSibling = join(dir, 'victim@1.0.0');
+      mkdirSync(victimSibling, { recursive: true });
+      writeFileSync(join(victimSibling, 'keep.txt'), 'DO_NOT_DELETE', 'utf8');
+      assert.throws(
+        () =>
+          resolvePermanentLinkSource(repoDir, {
+            sidecarId: '../victim',
+            version: '1.0.0',
+            packagesDir: join(dir, 'isolated-packages'),
+            copy: true,
+          }),
+        /Invalid sidecarId|escape/i
+      );
+      assert.equal(existsSync(join(victimSibling, 'keep.txt')), true, 'sibling directory must survive traversal attempt');
+
+      const scopedRepo = join(dir, 'scoped-repo');
+      mkdirSync(scopedRepo, { recursive: true });
+      writeJsonNoBom(join(scopedRepo, 'package.json'), {
+        name: '@acme/antigravity-scoped-panel',
+        version: '1.0.0',
+        dependencies: { 'antigravity-sidecar-kit': '^1.11.0' },
+      });
+      writeFileSync(join(scopedRepo, 'server.mjs'), '// stub\n', 'utf8');
+      const scopedPackages = join(dir, 'scoped-packages');
+      const scopedSnap = resolvePermanentLinkSource(scopedRepo, {
+        packagesDir: scopedPackages,
+        copy: true,
+      });
+      assert.equal(scopedSnap, join(realpathSync(scopedPackages), 'scoped-panel@1.0.0'));
+      assert.equal(existsSync(join(scopedSnap, 'node_modules', 'antigravity-sidecar-kit', 'site')), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

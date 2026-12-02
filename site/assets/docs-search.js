@@ -2,7 +2,15 @@
   const doc = win.document;
   if (!doc) return;
 
-  const SIDEBAR_SCROLL_KEY = 'agy-docs-sidebar-scroll';
+  const CURATED_EMPTY_ROUTES = [
+    '/',
+    '/getting-started/quick-start/',
+    '/getting-started/llms/',
+    '/ui/themes/',
+    '/components/tabs/',
+    '/sdk/server/',
+  ];
+
   let searchEntriesCache = null;
   let selectedSearchIdx = 0;
   let lastSearchOpener = null;
@@ -45,42 +53,68 @@
     const rootPrefix = doc.documentElement?.getAttribute?.('data-root-prefix') || './';
     try {
       const res = await win.fetch?.(`${rootPrefix}assets/search-index.json`);
-      searchEntriesCache = res?.ok ? await res.json() : [];
-    } catch {
-      searchEntriesCache = [];
-    }
-    return searchEntriesCache;
+      if (res?.ok) {
+        searchEntriesCache = await res.json();
+        return searchEntriesCache;
+      }
+    } catch {}
+    return [];
   }
 
-  function renderSearchHits(query = '') {
-    const listEl = doc.querySelector?.('[data-docs-search-results]');
-    if (!listEl || !searchEntriesCache) return;
-    const trimmed = query.trim();
-    const q = trimmed.toLowerCase();
+  function pickDisplayEntries(entries, q) {
+    if (!q) {
+      const curated = CURATED_EMPTY_ROUTES.map((r) =>
+        entries.find((it) => it.route === r && !it.hash)
+      ).filter(Boolean);
+      return curated.length >= 2 ? curated : entries.slice(0, 8);
+    }
     const scored = [];
-    for (const item of searchEntriesCache) {
+    for (const item of entries) {
       const titleLow = String(item.title || '').toLowerCase();
       const hay = `${titleLow} ${String(item.tokens || '').toLowerCase()} ${String(item.summary || '').toLowerCase()}`;
-      if (!q || hay.includes(q)) {
-        const score = !q ? 1 : titleLow.startsWith(q) ? 4 : titleLow.includes(q) ? 3 : 1;
+      if (hay.includes(q)) {
+        const score = titleLow.startsWith(q) ? 5 : titleLow.includes(q) ? 3 : !item.hash ? 2 : 1;
         scored.push({ item, score });
       }
     }
     scored.sort((a, b) => b.score - a.score);
-    const top = scored.slice(0, 16).map((s) => s.item);
+    return scored.slice(0, 16).map((s) => s.item);
+  }
+
+  function renderSearchHits(query = '') {
+    const listEl = doc.querySelector?.('[data-docs-search-results]');
+    const entries = searchEntriesCache || [];
+    if (!listEl) return;
+    const trimmed = query.trim();
+    const q = trimmed.toLowerCase();
+    const top = pickDisplayEntries(entries, q);
     selectedSearchIdx = 0;
     const esc = win.AgyUI?.escHtml || fallbackEsc;
     if (!top.length) {
       listEl.innerHTML = `<li class="docs-search-empty">No matching components or SDK exports for &ldquo;${esc(trimmed)}&rdquo;.</li>`;
       return;
     }
-    listEl.innerHTML = top
-      .map((it, idx) => {
+    const grouped = new Map();
+    for (const it of top) {
+      const sec = it.section || 'Documentation';
+      if (!grouped.has(sec)) grouped.set(sec, []);
+      grouped.get(sec).push(it);
+    }
+    let hitIdx = 0;
+    const rows = [];
+    for (const [sec, items] of grouped.entries()) {
+      rows.push(`<li class="docs-search-group-label" aria-hidden="true">${esc(sec)}</li>`);
+      for (const it of items) {
         const href = resolveRouteHref(it.route, it.hash);
-        const cls = `docs-search-item${idx === 0 ? ' is-selected' : ''}`;
-        return `<li><a class="${cls}" href="${esc(href)}"><span class="docs-search-item-sec">${esc(it.section)}</span><strong>${esc(it.title)}</strong>${it.summary ? `<span class="docs-search-item-sum">${esc(it.summary)}</span>` : ''}</a></li>`;
-      })
-      .join('');
+        const cls = `docs-search-item${hitIdx === 0 ? ' is-selected' : ''}`;
+        const prefix = it.hash ? '↳ ' : '';
+        rows.push(
+          `<li><a class="${cls}" href="${esc(href)}"><strong>${prefix}${esc(it.title)}</strong>${it.summary ? `<span class="docs-search-item-sum">${esc(it.summary)}</span>` : ''}</a></li>`
+        );
+        hitIdx += 1;
+      }
+    }
+    listEl.innerHTML = rows.join('');
   }
 
   async function openSearch() {
@@ -111,9 +145,7 @@
       openModalSafe(drawer);
       drawerBtn.setAttribute?.('aria-expanded', 'true');
     });
-    drawer?.addEventListener?.('close', () => {
-      drawerBtn?.setAttribute?.('aria-expanded', 'false');
-    });
+    drawer?.addEventListener?.('close', () => drawerBtn?.setAttribute?.('aria-expanded', 'false'));
     drawer?.addEventListener?.('click', (e) => {
       if (e.target?.closest?.('.docs-nav-link')) {
         closeModalSafe(drawer);
@@ -123,14 +155,11 @@
 
     const inlineToc = doc.querySelector?.('.docs-toc-inline');
     inlineToc?.addEventListener?.('click', (e) => {
-      if (e.target?.closest?.('.docs-toc-link')) {
-        inlineToc.removeAttribute?.('open');
-      }
+      if (e.target?.closest?.('.docs-toc-link')) inlineToc.removeAttribute?.('open');
     });
 
     doc.querySelector?.('[data-docs-search-results]')?.addEventListener?.('click', (e) => {
-      const link = e.target?.closest?.('.docs-search-item');
-      if (link) {
+      if (e.target?.closest?.('.docs-search-item')) {
         lastSearchOpener = null;
         closeModalSafe(dlg);
       }
@@ -155,7 +184,9 @@
         const delta = e.key === 'ArrowDown' ? 1 : links.length - 1;
         selectedSearchIdx = (selectedSearchIdx + delta) % links.length;
         links.forEach((el, i) => el.classList?.toggle?.('is-selected', i === selectedSearchIdx));
-        links[selectedSearchIdx]?.scrollIntoView?.({ block: 'nearest' });
+        const listEl = doc.querySelector?.('[data-docs-search-results]');
+        if (selectedSearchIdx === 0 && listEl) listEl.scrollTop = 0;
+        else links[selectedSearchIdx]?.scrollIntoView?.({ block: 'nearest' });
       } else if (e.key === 'Enter' && links[selectedSearchIdx]) {
         e.preventDefault?.();
         const href = links[selectedSearchIdx].getAttribute('href');
@@ -176,63 +207,6 @@
         openSearch();
       }
     });
-  }
-
-  function bindSidebarScrollAndToc() {
-    const sidebar = doc.querySelector?.('.docs-sidebar');
-    if (sidebar) {
-      try {
-        const savedScroll = win.sessionStorage?.getItem?.(SIDEBAR_SCROLL_KEY);
-        if (savedScroll) sidebar.scrollTop = Number(savedScroll) || 0;
-      } catch {}
-      sidebar.addEventListener?.(
-        'scroll',
-        () => {
-          try {
-            win.sessionStorage?.setItem?.(SIDEBAR_SCROLL_KEY, String(Math.round(sidebar.scrollTop || 0)));
-          } catch {}
-        },
-        { passive: true }
-      );
-    }
-
-    const tocLinks = Array.from(doc.querySelectorAll?.('.docs-toc .docs-toc-link') || []);
-    if (!tocLinks.length) return;
-    const sections = [];
-    for (const link of tocLinks) {
-      const href = link.getAttribute('href') || '';
-      if (!href.startsWith('#')) continue;
-      const id = href.slice(1);
-      const sec = doc.getElementById?.(id);
-      if (sec) sections.push({ id, link, sec });
-    }
-    if (!sections.length) return;
-
-    const setActiveId = (activeId) => {
-      for (const item of sections) {
-        item.link.classList?.toggle?.('is-active', item.id === activeId);
-      }
-    };
-
-    const syncActiveOnScroll = () => {
-      const scrollY = win.scrollY ?? win.pageYOffset ?? 0;
-      const vh = win.innerHeight || 0;
-      const docH = doc.documentElement?.scrollHeight || 0;
-      if (scrollY > 0 && vh > 0 && docH > 0 && scrollY + vh >= docH - 12) {
-        setActiveId(sections[sections.length - 1].id);
-        return;
-      }
-      let activeId = sections[0].id;
-      for (const item of sections) {
-        const top = item.sec.getBoundingClientRect?.()?.top ?? Infinity;
-        if (top <= 96) activeId = item.id;
-      }
-      setActiveId(activeId);
-    };
-
-    syncActiveOnScroll();
-    win.addEventListener?.('scroll', syncActiveOnScroll, { passive: true });
-    win.addEventListener?.('resize', syncActiveOnScroll, { passive: true });
   }
 
   function bindDialogLightDismissFallback() {
@@ -257,7 +231,6 @@
 
   bindDialogLightDismissFallback();
   bindSearchAndDrawer();
-  bindSidebarScrollAndToc();
 
   win.AgyDocsClient = { ...(win.AgyDocsClient || {}), resolveRouteHref, openSearch };
 })(typeof window !== 'undefined' ? window : globalThis);

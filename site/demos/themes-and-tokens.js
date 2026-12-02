@@ -69,8 +69,10 @@
       grid.appendChild(btn);
     }
     syncSelectedTile(getPrefs?.());
-    win.addEventListener?.('agy-docs-theme-change', (ev) => syncSelectedTile(ev?.detail));
+    const onThemeChange = (ev) => syncSelectedTile(ev?.detail);
+    win.addEventListener?.('agy-docs-theme-change', onThemeChange);
     stageEl.appendChild(grid);
+    return () => win.removeEventListener?.('agy-docs-theme-change', onThemeChange);
   };
 
   demos['themes-tokens-live'] = function mountLiveTokens(stageEl, { AgyUI }) {

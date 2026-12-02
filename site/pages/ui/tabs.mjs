@@ -1,7 +1,7 @@
 export default {
   id: 'components-tabs',
   route: '/components/tabs/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Tabs & Tab Strip',
   description:
     'Renders horizontal pill and underline tab strips (`<agy-tab-strip>`, which builds `<button class="agy-tab">` pills) and a standalone `<agy-tab>` element, with hover close masks, inline rename, an overflow menu, and pointer drag-to-reorder.',
@@ -41,7 +41,13 @@ export default {
   let tabs = [
     { id: 'overview', label: 'Overview', icon: 'overview', active: true, isPinned: true },
     { id: 'network', label: 'Network Traffic', icon: 'globe', badgeText: '12', closable: true },
-    { id: 'terminal', label: 'Sidecar Shell', icon: 'terminal', statusDot: 'running', closable: true },
+    {
+      id: 'terminal',
+      label: 'Sidecar Shell',
+      icon: 'terminal',
+      statusDot: 'running',
+      closable: true,
+    },
   ];
   const render = () => { strip.tabs = [...tabs]; };
   strip.options = {
@@ -106,7 +112,9 @@ const stripEl = html\`
           lang: 'html',
           code: `<div class="agy-chrome-bar">
   <div id="strip" class="agy-tab-strip"></div>
-  <button id="overflow-btn" type="button" class="agy-icon-btn" aria-label="All Tabs"><!-- AgyUI.iconSvg('expand_more', 16) --></button>
+  <button id="overflow-btn" type="button" class="agy-icon-btn" aria-label="All Tabs">
+    <!-- AgyUI.iconSvg('expand_more', 16) -->
+  </button>
 </div>
 <div id="overflow-menu" popover="auto"></div>`,
         },
@@ -152,7 +160,8 @@ setupStripScroll(stripEl, {
 bindTabDragController(dragStripEl, {
   onReorder: (orderedIds) => {
     tabs = orderedIds.map((id) => tabs.find((t) => t.id === id));
-    reconcileTabStrip(dragStripEl, tabs, stripOpts); // the controller does not move DOM nodes
+    // Reconcile manually; the drag controller does not mutate DOM order:
+    reconcileTabStrip(dragStripEl, tabs, stripOpts);
     saveTabOrder(orderedIds);
   },
 });`,

@@ -1,7 +1,7 @@
 export default {
   id: 'components-inputs',
   route: '/components/inputs/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Inputs, Search & Select',
   description:
     'Styles a search box (`.agy-search-box`), pill select (`.agy-select`), text field (`.agy-input`), and labelled field helper (`renderField`) to match the search field in Antigravity\'s Customizations panel.',
@@ -39,7 +39,12 @@ const filterBar = html\`
   <div class="agy-toolbar">
     <div class="agy-search-box">
       \${iconEl('search', 15, 'agy-search-icon')}
-      <input type="search" class="agy-search-input" placeholder="Filter..." onInput=\${onFilter} />
+      <input
+        type="search"
+        class="agy-search-input"
+        placeholder="Filter..."
+        onInput=\${onFilter}
+      />
     </div>
   </div>
 \`;`,
@@ -58,7 +63,14 @@ const filterBar = html\`
           lang: 'html',
           code: `<div class="agy-form-field">
   <label class="agy-field-label" for="sc-id">Sidecar Identifier</label>
-  <input id="sc-id" type="text" class="agy-input" placeholder="my-sidecar" aria-describedby="sc-id-help" required />
+  <input
+    id="sc-id"
+    type="text"
+    class="agy-input"
+    placeholder="my-sidecar"
+    aria-describedby="sc-id-help"
+    required
+  />
   <p id="sc-id-help" class="agy-field-help">Lowercase kebab-case ID.</p>
 </div>`,
         },

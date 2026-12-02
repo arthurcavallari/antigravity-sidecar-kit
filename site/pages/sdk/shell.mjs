@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-shell',
   route: '/sdk/shell/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Shell Runtime (`./shell` & `window.AgyShell`)',
   description:
     'Serves the `AGY_SHELL_CSS` token stylesheet and the `AGY_CLIENT_JS` browser runtime (`window.AgyShell`) for state-sync events, visibility polling, `urlSync` routing, and file downloads that work inside sandboxed iframes.',
@@ -49,15 +49,14 @@ const sub = window.AgyShell.subscribeStateSyncEvents((state, version) => {
   renderApp(state, version);
 });
 
-// 2. Bidirectional URL routing: the host passes ?urlSync=1&initSubpath=... (requires Antigravity 2.34 or later)
+// 2. Bidirectional URL routing (?urlSync=1&initSubpath=... on Antigravity 2.34+)
 const urlSync = window.AgyShell.createUrlSyncBridge({
   onSubpathChange: (subpath) => renderRoute(subpath),
 });
-renderRoute(urlSync.getInitialSubpath()); // '' unless the host passed ?urlSync=1&initSubpath=...
-// later, when the user navigates inside the sidecar:
-urlSync.pushSubpath('tabs/network', { replace: true }); // no-op (returns false) when urlSync.enabled is false
+renderRoute(urlSync.getInitialSubpath());
+urlSync.pushSubpath('tabs/network', { replace: true });
 
-// 3. Download: inside a sandboxed iframe, a popup opens before produce() runs; the modal is used if the popup is blocked
+// 3. Sandbox-safe download (opens popup on user gesture; modal fallback if blocked)
 await window.AgyShell.downloadFile({
   filename: 'session-report.md',
   mimeType: 'text/markdown;charset=utf-8',
@@ -82,13 +81,13 @@ await window.AgyShell.downloadFile({
       heading: 'Browser Runtime API (`window.AgyShell`)',
       columns: ['Symbol', 'Signature', 'Description'],
       rows: [
-        ['subscribeStateSyncEvents', 'subscribeStateSyncEvents(onState | { onStateEvent, url = \'./api/events\', conversationId?, getConversationId?, pauseWhenHidden = true, onVisibilityChange?, immediate? }, opts?) -> { close, isVisible }', 'Opens an `EventSource` on `url` (needs `stateSyncOptions` on the server) and calls `onState(state, version)`. Reconnects with 1s to 30s backoff, disconnects while the pane is hidden, and POSTs `<url>/close` on disconnect.'],
-        ['createVisibilityPoller', 'createVisibilityPoller(onPoll | { onPoll, intervalMs = 2000, hiddenPollMs = 0, getIntervalMs?, autoStart = false, immediate = true, onVisibilityChange? }, opts?) -> { start, stop, sync, triggerNow, isVisible }', 'Calls `onPoll` every `intervalMs`, never overlapping (waits for a returned promise). Stops while the pane is hidden unless `hiddenPollMs > 0`, and polls immediately when the pane becomes visible again. Does nothing until `start()` is called or `autoStart: true` is passed.'],
+        ['subscribeStateSyncEvents', 'subscribeStateSyncEvents(onState | options, opts?) -> { close, isVisible }', 'Opens an `EventSource` on `url` (default `./api/events`; `options`: `onStateEvent`, `url`, `conversationId`, `getConversationId`, `pauseWhenHidden = true`, `onVisibilityChange`, `immediate`) and calls `onState(state, version)` with 1s..30s reconnect backoff.'],
+        ['createVisibilityPoller', 'createVisibilityPoller(onPoll | options, opts?) -> { start, stop, sync, triggerNow, isVisible }', 'Calls `onPoll` every `intervalMs` (`options`: `intervalMs = 2000`, `hiddenPollMs = 0`, `getIntervalMs`, `autoStart = false`, `immediate = true`, `onVisibilityChange`), never overlapping and pausing while hidden.'],
         ['notifyAgent', 'notifyAgent(message, conversationId?, title?, opts?) -> Promise<object>', 'POSTs authenticated escalation message to `/api/notify` with active workspace URI discovery.'],
         ['getUiToken', 'getUiToken() -> string', 'Reads and caches `?token=` from `location.search` or `<script>`/`<link>` asset query strings.'],
         ['createUrlSyncBridge', 'createUrlSyncBridge({ onSubpathChange? }) -> { enabled, getInitialSubpath, pushSubpath, stepHistory, destroy }', 'Bridges `host-url-change` / `sidecar-url-change` / `sidecar-history-step` messages with re-entrancy suppression. Requires Antigravity 2.34 or later; on older hosts `enabled` is `false` and `pushSubpath` returns `false`. `onSubpathChange` fires only for later host changes, so render the initial route from `getInitialSubpath()`.'],
         ['sanitizeSyncSubpath', 'sanitizeSyncSubpath(raw) -> string | undefined', 'Returns the subpath with leading/trailing `/` trimmed, or `undefined` if it is longer than 8192 chars, contains `?`, `#`, `\\` or control characters, has empty/`.`/`..` segments, or has a `~q=` segment whose packed query uses a reserved key (`token`, `entrypoint`, `conversationId`, `urlSync`, `initSubpath`).'],
-        ['downloadFile', 'downloadFile({ filename, produce, mimeType?, title?, metaText?, onFallback?, window? }) -> Promise<{ ok, mode: \'direct\'|\'popup\'|\'fallback\'|\'failed\', error? }>', '`produce()` is required and may return a string, `Blob`, `ArrayBuffer` or typed array. When not sandboxed, the file downloads through a hidden `<a download>`. In a sandboxed iframe, a `_blank` popup is opened before `await produce()`, so the popup still counts as part of the user gesture. If the popup is blocked, `onFallback(ctx)` runs, then `AgyUI.openDownloadModal(ctx)`, which needs the `overlays` UI module.'],
+        ['downloadFile', 'downloadFile(options) -> Promise<{ ok, mode, error? }>', '`options`: `{ filename, produce, mimeType?, title?, metaText?, onFallback?, window? }` (`mode`: `\'direct\' | \'popup\' | \'fallback\' | \'failed\'`). Opens a gesture-bound `_blank` popup before `await produce()` when sandboxed, falling back to `AgyUI.openDownloadModal`.'],
         ['isDownloadSandboxed', 'isDownloadSandboxed(win?) -> boolean', 'Returns `true` when running inside a cross-origin iframe or an ancestor `<iframe sandbox>` lacking `allow-downloads`.'],
         ['toggleAuxPane', 'toggleAuxPane(request) -> boolean', 'Delegates to `window.sidecar.ui.toggleAuxPane` or posts `toggle-aux-pane` to parent host.'],
         ['toggleConversation', 'toggleConversation(conversationId, options?) -> boolean', 'Calls `window.sidecar.ui.toggleConversation(conversationId, options)` when present. Otherwise posts `toggle-conversation` with `{ conversationId, ...options }` to the parent frame. Returns `false` when there is neither a bridge nor a parent frame.'],

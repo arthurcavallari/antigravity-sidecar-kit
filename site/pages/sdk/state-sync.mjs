@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-state-sync',
   route: '/sdk/state-sync/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'SSE StateSync & MCP Bridge (`./state-sync`)',
   description:
     'Syncs UI state between a sidecar, its iframe and MCP clients with `StateSync` (SSE, mutate, notify and `/mcp` routes), global or per-conversation, and `startStdioMcpBridge`, which keeps working when the sidecar is not running.',
@@ -53,7 +53,11 @@ export const mcpTools = [
   {
     name: 'add_task',
     description: 'Add a task visible in the sidecar UI',
-    inputSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] },
+    inputSchema: {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      required: ['title'],
+    },
     handler: async ({ title }, { currentState }) => {
       const tasks = [...(currentState.tasks || []), { title, done: false }];
       return { patch: { tasks }, result: { ok: true, total: tasks.length } };
@@ -78,7 +82,9 @@ startStdioMcpBridge({ sidecarId: 'my-sidecar', initialState, mcpTools });`,
 import { initialState, mcpTools } from './tools.mjs';
 
 const app = createSidecarApp();
-setupSidecarServer(app, { stateSyncOptions: { sidecarId: 'my-sidecar', initialState, mcpTools } });
+setupSidecarServer(app, {
+  stateSyncOptions: { sidecarId: 'my-sidecar', initialState, mcpTools },
+});
 await app.run();`,
         },
       ],
@@ -109,8 +115,8 @@ await app.run();`,
       rows: [
         ['StateSync', 'new StateSync(dataDir, app, opts?) | new StateSync({ dataDir, app, ...opts })', 'Holds versioned JSON state in memory and in `state.json`, polls the file every `watchIntervalMs` (it also uses `fs.watch` for the global file), and pushes changes to SSE clients. Options: `sidecarId`, `dataDir`, `dataRoot`, `initialState` (object or `(convId) => object`), `mutators`, `mcpTools`, `conversationScoped`, `watchIntervalMs`, `idleEvictionMs`, `maxSseClients`, `notifyAgent`, `resolveConversation`, `brainDir`, `stateFilename`, `uiAuthToken`, `disableAuth` (skips `StateSync` token checks on `/api/mutate`, `/api/notify`, `/mcp` — not `StandaloneSidecarApp` `api()` auth or `GET /api/events`), `persistOnInit`. Methods: `getState(convId?)` returns a copy; `mutate(patch, { conversationId?, replace? })` returns the new state (with `mutators`, `mutate(action, payload)` returns a Promise); `refresh(convId?)` re-reads the file; `start()`; `stop()`.'],
         ['registerStateSyncRoutes', 'registerStateSyncRoutes(app, opts?) -> StateSync', 'Creates a `StateSync` (data dir defaults to `<SIDECAR_DATA_ROOT>/<sidecarId>`) and registers `GET /api/events` (SSE), `POST /api/events/close`, `POST /api/mutate`, `POST /api/notify` and `POST /mcp` on `app`. Wraps `app.run()` so that, once the server is listening, it writes `server_info.json` and starts the file watcher. `sync.stop()` deletes `server_info.json`.'],
-        ['startStdioMcpBridge', 'startStdioMcpBridge({ sidecarId, pluginName?, dataRoot?, dataDir?, serverInfoPath?, mcpPath? = "/mcp", initialState?, mcpTools?, forwardTimeoutMs? = 2000, fetchFn?, input?, output?, exitOnClose? }) -> { close, closed, handleLine, routeRequest }', 'Newline-delimited JSON-RPC 2.0 MCP server on stdin/stdout (batches supported). Pass `pluginName` for `plugin-sidecar` projects so `server_info.json` resolves under `<dataRoot>/<pluginName>/<sidecarId>/data/`. Each request is forwarded to the running sidecar\'s `POST /mcp` using `server_info.json`; if no sidecar answers within `forwardTimeoutMs`, it runs against an in-process `StateSync` that reads and writes `state.json` directly.'],
-        ['runAgentApiAsync', 'runAgentApiAsync(args = [], { projectId?, exePath?, workspace?, cwd?, timeoutMs? = 15000, execFileFn? }?) -> Promise<object>', 'Runs the `agentapi` CLI (`ANTIGRAVITY_AGENTAPI_EXE`, else `agentapi` on `PATH`) with args such as `[\'send-message\', convId, text]`, `[\'new-conversation\', text]` or `[\'get-conversation-metadata\', convId]`. Prepends `agentapi` when the executable is the Language Server binary. Never rejects. Resolves to the parsed stdout JSON, `{ raw }` for non-JSON output, `{}` for empty output, or `{ error }` on failure or timeout. Concurrent `get-conversation-metadata` calls for the same ID share one process.'],
+        ['startStdioMcpBridge', 'startStdioMcpBridge(options) -> { close, closed, handleLine, routeRequest }', 'Newline-delimited JSON-RPC 2.0 MCP server on stdin/stdout (`options`: `sidecarId`, `pluginName?`, `dataRoot?`, `dataDir?`, `serverInfoPath?`, `mcpPath? = "/mcp"`, `initialState?`, `mcpTools?`, `forwardTimeoutMs? = 2000`, `fetchFn?`, `input?`, `output?`, `exitOnClose?`). Forwards to the running sidecar\'s `POST /mcp` via `server_info.json`, falling back to offline `state.json` persistence on timeout.'],
+        ['runAgentApiAsync', 'runAgentApiAsync(args = [], opts?) -> Promise<object>', 'Runs the `agentapi` CLI (`opts`: `projectId`, `exePath`, `workspace`, `cwd`, `timeoutMs = 15000`, `execFileFn`). Prepends `agentapi` when the binary is the Language Server executable. Never rejects; resolves to parsed stdout JSON, `{ raw }`, `{}`, or `{ error }`.'],
         ['runAgentApi', 'runAgentApi(args = [], opts?) -> Promise<object>', 'Async alias for `runAgentApiAsync`.'],
         ['isStandaloneAgentApiBinary', 'isStandaloneAgentApiBinary(exePath) -> boolean', 'Detects whether `ANTIGRAVITY_AGENTAPI_EXE` points to standalone `agentapi` vs a Language Server binary requiring `agentapi` subcommand prefix.'],
         ['verifySidecarToken', 'verifySidecarToken(provided, expected = ANTIGRAVITY_SIDECAR_UI_TOKEN) -> boolean', 'Returns true when `expected` is empty. Otherwise compares SHA-256 digests with `crypto.timingSafeEqual` and checks the lengths match.'],
@@ -120,7 +126,7 @@ await app.run();`,
         ['mergeStatePatch', 'mergeStatePatch(prevState, patch) -> object', 'Deep-merges plain-object patches while deleting keys explicitly set to `null`.'],
         ['deepEqual', 'deepEqual(a, b) -> boolean', 'Structural equality check used to suppress no-op state version bumps.'],
         ['writeJsonAtomic', 'writeJsonAtomic(filePath, data, mode?) -> string', 'Creates parent directories, writes 2-space JSON plus a newline to a sibling temp file, and renames it over `filePath`. It retries the rename up to 3 times on EPERM/EBUSY/EACCES, then writes `filePath` directly, which is not atomic. `mode` is a number or `{ mode }` (e.g. `0o600`). Returns the written text. Re-exported from `./config`.'],
-        ['writeServerInfo', 'writeServerInfo(dataDir, { port, token?, host?, pid?, startedAt? }) | writeServerInfo({ dataDir | (sidecarId, dataRoot?), port, token?, host?, pid?, startedAt? }) -> string | null', 'Writes `{ host, port, token, pid, startedAt }` to `<dataDir>/server_info.json` (mode `0o600`). With `{ sidecarId, dataRoot? }`, `dataDir` resolves to `<dataRoot || SIDECAR_DATA_ROOT>/<sidecarId>` (`dataRoot` alone without `sidecarId` returns `null`). Returns the file path, or `null` when `dataDir` or `port` is missing. Re-exported from `./config`.'],
+        ['writeServerInfo', 'writeServerInfo(dataDir, info) | writeServerInfo(options) -> string | null', 'Writes `{ host, port, token, pid, startedAt }` to `<dataDir>/server_info.json` (mode `0o600`). Accepts `(dataDir, { port, token?, host?, pid?, startedAt? })` or `({ dataDir | sidecarId, dataRoot?, port, ... })`. Returns the file path, or `null` when `dataDir` or `port` is missing. Re-exported from `./config`.'],
         ['removeServerInfo', 'removeServerInfo(dataDir | { dataDir | (sidecarId, dataRoot?) }) -> void', 'Deletes `<dataDir>/server_info.json` without checking which process wrote it (`dataRoot` requires `sidecarId`). Re-exported from `./config`.'],
         ['getCurrentRequestContext', 'getCurrentRequestContext() -> object | null', 'Reads the active `AsyncLocalStorage` HTTP request context.'],
         ['runWithRequestContext', 'runWithRequestContext(ctx, fn) -> any', 'Executes `fn` inside an `AsyncLocalStorage` request scope.'],

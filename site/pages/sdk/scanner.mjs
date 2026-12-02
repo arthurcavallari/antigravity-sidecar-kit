@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-scanner',
   route: '/sdk/scanner/',
-  section: 'Backend & Plugin SDK',
+  section: 'Plugin & Tooling SDK',
   title: 'Capability & Security Scanner (`./scanner`)',
   description:
     'Static capability tier scanner, comment-stripping source analyzer, machine-local path detector, and symlink containment guard shared across Hangar, plugin porting, and packaging.',
@@ -54,7 +54,7 @@ const hasLeakedPaths = hasMachineLocalPath(rawSidecarJsonText);`,
         ['stripCommentsForScan', 'stripCommentsForScan(text, filePath? = "") -> string', 'Linear-time quote-, template-, and regex-aware comment stripper for JS/TS, HTML (`<!-- -->` and `<script>`), Python, Shell, and PowerShell files.'],
         ['hasMachineLocalPath', 'hasMachineLocalPath(rawText) -> boolean', 'Strips HTTP/HTTPS URLs first, then returns `true` when `file://` URIs, `/Users/...`, `/home/...`, or Windows drive paths (`C:\\\\...`, `D:/...`) are present.'],
         ['assertNoSymlinks', 'assertNoSymlinks(dirPath, { allowInternalSymlinks? = false, rootRealPath? = "" }?) -> void', 'Recursively walks `dirPath` (skipping real `.git` and `node_modules` directories) and throws if any symbolic link is found, or if `allowInternalSymlinks` is true and a link is dangling or resolves outside `rootRealPath`.'],
-        ['scanSidecarCapabilities', 'scanSidecarCapabilities(dirPath, { sidecarJson?, hubManifest?, isPluginRoot? = false, containmentRoot? = "", ignoredWorkspaceUris? = [], skipDirs?, extraSkipDirs? = [] }?) -> { capabilityTier, reasons, hasChildProcess, hasAgentControl, hasManifestAgentControl, hasNonNodeCommand }', 'Evaluates `sidecar.json` permissions, `containmentRoot` path/symlink boundaries, non-Node `command` floors, MCP presence, dynamic entrypoint directory exemptions, and comment-stripped runtime code markers.'],
+        ['scanSidecarCapabilities', 'scanSidecarCapabilities(dirPath, options?) -> ScanResult', 'Accepts `{ sidecarJson?, hubManifest?, isPluginRoot?, containmentRoot?, ignoredWorkspaceUris?, skipDirs?, extraSkipDirs? }` and returns `{ capabilityTier, reasons, hasChildProcess, hasAgentControl, hasManifestAgentControl, hasNonNodeCommand }`. Evaluates `sidecar.json` permissions, containment boundaries, non-Node `command` floors, MCP presence, dynamic entrypoint exemptions, and comment-stripped runtime markers.'],
         ['inferPluginTier', 'inferPluginTier(pluginDir) -> { tier, reasons: string[] }', 'Classifies a native plugin directory (`<repo>/plugin`) across hooks, MCP servers, `agents/*.md`, embedded sidecars, symlink containment, and comment-stripped source markers.'],
       ],
     },

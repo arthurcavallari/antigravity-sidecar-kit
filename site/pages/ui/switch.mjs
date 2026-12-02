@@ -1,7 +1,7 @@
 export default {
   id: 'components-switch',
   route: '/components/switch/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Switch',
   description:
     'Renders an accessible on/off switch (`<agy-switch>`, `renderSwitch`, `syncSwitchState`) around a native `<button role="switch">`, in Medium (`44×24px`) and Small (`28×16px`) sizes.',

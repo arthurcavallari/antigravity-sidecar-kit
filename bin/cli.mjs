@@ -3,7 +3,7 @@
  * @fileoverview CLI entrypoint for antigravity-sidecar-kit / create-agy / create-antigravity-sidecar / agy-sidecar-kit / agy-kit.
  */
 
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readJsonSafe, writeJsonNoBom } from '../lib/config.mjs';
 import { buildPluginProject } from '../lib/cli/build-plugin.mjs';
@@ -23,10 +23,10 @@ const KIT_VERSION = JSON.parse(
 
 const USAGE = [
   'Usage:',
-  '  npm create agy [<name>] [--archetype <sidecar-ui|sidecar-mcp|plugin|plugin-sidecar>] [options]',
-  '  npx antigravity-sidecar-kit init <sidecar-name> [--archetype <sidecar-ui|sidecar-mcp|plugin|plugin-sidecar>] [-d, --dir <path>] [--pkg-name <name>] [--title <title>] [--description <text>] [--entrypoint <aux_pane|sidebar|full_pane>] [--hide-title-bar] [--components <skills,mcp,rules,hooks,agents>] [--author <name>] [--github <owner>] [--no-ci] [--yes|-y] [--force|-f]',
+  '  npm create agy [<name>] [-a, --archetype <sidecar-ui|sidecar-mcp|plugin|plugin-sidecar>] [options]',
+  '  npx antigravity-sidecar-kit init <sidecar-name> [-a, --archetype <sidecar-ui|sidecar-mcp|plugin|plugin-sidecar>] [--name <name>] [-d, --dir <path>] [--pkg-name <name>] [--title <title>] [--description <text>] [--entrypoint <aux_pane|sidebar|full_pane>] [--hide-title-bar] [--components <skills,mcp,rules,hooks,agents>] [--author <name>] [--github <owner>] [--ci|--no-ci] [--yes|-y] [--force|-f]',
   '  npx antigravity-sidecar-kit lint [--fix] [--json] [--strict] [--dir <dir>] [dir]',
-  '  npx antigravity-sidecar-kit build-plugin [--dir <dir>] [--out <out-dir>] [--no-tar] [--no-agy-validate] [--json] [dir]',
+  '  npx antigravity-sidecar-kit build-plugin [--dir <dir>] [--out|--out-dir <out-dir>] [--no-tar] [--no-agy-validate] [--json] [dir]',
   '  npx antigravity-sidecar-kit pack-smoke [--dir <dir>] [--json] [dir]',
   '  npx antigravity-sidecar-kit registry-entry [--dir <dir>] [--sha256 <64-hex>] [--write <registry.json>] [--pr] [--hangar-repo <owner/repo>] [--no-agy-validate] [--json] [dir]',
   '',
@@ -51,12 +51,40 @@ function readFlagValue(args, index, flagName, { allowEmpty = false } = {}) {
       throw new Error(`Missing value for ${flagName}`);
     }
     const val = args[index + 1];
-    if (!allowEmpty && !val.trim()) {
+    if (val.startsWith('-') || (!allowEmpty && !val.trim())) {
       throw new Error(`Missing value for ${flagName}`);
     }
     return { matched: true, value: val, nextIndex: index + 1 };
   }
   return { matched: false, value: '', nextIndex: index };
+}
+
+const RECOGNIZED_LINT_ARTIFACTS = [
+  'plugin.json',
+  '.claude-plugin/plugin.json',
+  '.cursor-plugin/plugin.json',
+  'sidecar.json',
+  'hub-manifest.json',
+  'sidecars.json',
+  'sidecars',
+  'mcp_config.json',
+  '.mcp.json',
+  'mcp.json',
+  'hooks.json',
+  'hooks/hooks.json',
+  'skills',
+  'context/skills',
+  'rules',
+];
+
+function hasRecognizedLintArtifact(dirPath) {
+  return RECOGNIZED_LINT_ARTIFACTS.some((rel) => {
+    try {
+      return Boolean(lstatSync(join(dirPath, rel)));
+    } catch {
+      return false;
+    }
+  });
 }
 
 function runLint(args) {
@@ -96,7 +124,38 @@ function runLint(args) {
   }
 
   const targetDir = resolve(dir || process.cwd());
+  let targetIsDir = false;
+  try {
+    targetIsDir = existsSync(targetDir) && statSync(targetDir).isDirectory();
+  } catch {
+    targetIsDir = false;
+  }
+  if (!targetIsDir) {
+    const missingRes = {
+      valid: false,
+      errors: [
+        {
+          severity: 'error',
+          ruleId: 'LINT-TARGET-01',
+          file: dir || '.',
+          message: `Target directory does not exist or is not a directory: ${targetDir}`,
+        },
+      ],
+      warnings: [],
+      fixedCount: 0,
+    };
+    if (json) {
+      console.log(JSON.stringify(missingRes, null, 2));
+    } else {
+      console.error(`[ERROR] LINT-TARGET-01 (${dir || '.'}): ${missingRes.errors[0].message}`);
+      console.log('[antigravity-sidecar-kit] Lint failed: 1 error(s), 0 warning(s), 0 fixed.');
+    }
+    process.exitCode = 1;
+    return;
+  }
+
   let res = lintPluginOrSidecar(targetDir, { fix, strict });
+  let lintedNestedPluginDir = false;
 
   const addLintError = (ruleId, file, message) => {
     const errors = [...res.errors, { severity: 'error', ruleId, file, message }];
@@ -108,23 +167,18 @@ function runLint(args) {
     };
   };
 
-  if (
-    !existsSync(join(targetDir, 'plugin.json')) &&
-    !existsSync(join(targetDir, 'sidecar.json'))
-  ) {
+  if (!existsSync(join(targetDir, 'plugin.json'))) {
     const pkgPath = join(targetDir, 'package.json');
     let pkg = null;
     let pkgReadFailed = false;
     if (existsSync(pkgPath)) {
       try {
         pkg = readJsonSafe(pkgPath, null, { strict: true });
-      } catch (err) {
+        if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) {
+          pkgReadFailed = true;
+        }
+      } catch {
         pkgReadFailed = true;
-        addLintError(
-          'JSON-PARSE-01',
-          'package.json',
-          `Invalid JSON in package.json: ${err?.message || String(err)}`
-        );
       }
     }
 
@@ -223,6 +277,7 @@ function runLint(args) {
                   `Configured plugin directory "${rawPluginDir}" is missing plugin.json (${join(resolvedPluginDir, 'plugin.json')}).`
                 );
               } else {
+                lintedNestedPluginDir = true;
                 const relPosix = relPluginDir.replace(/\\/g, '/');
                 const sub = lintPluginOrSidecar(resolvedPluginDir, { fix, strict });
                 const prefixItem = (item) => ({
@@ -242,6 +297,14 @@ function runLint(args) {
         }
       }
     }
+  }
+
+  if (!lintedNestedPluginDir && !hasRecognizedLintArtifact(targetDir) && res.errors.length === 0) {
+    addLintError(
+      'LINT-TARGET-01',
+      '.',
+      `No Antigravity sidecar or plugin manifests found in ${targetDir}.`
+    );
   }
 
   if (json) {
@@ -504,11 +567,16 @@ function runRegistryEntry(args) {
 
 async function runInit(args, startIndex) {
   const parsedFlags = {};
+  let passthroughConsumed = false;
   let endOfOptions = false;
 
   for (let i = startIndex; i < args.length; i++) {
     const arg = args[i];
     if (!endOfOptions && arg === '--') {
+      if (!passthroughConsumed) {
+        passthroughConsumed = true;
+        continue;
+      }
       endOfOptions = true;
       continue;
     }
@@ -665,18 +733,41 @@ async function runInit(args, startIndex) {
   }
 }
 
+function stripFirstDashSeparator(args) {
+  const firstDash = args.indexOf('--');
+  if (firstDash === -1) return args;
+  return [...args.slice(0, firstDash), ...args.slice(firstDash + 1)];
+}
+
 async function main() {
   const rawArgs = process.argv.slice(2);
-  const stopIdx = rawArgs.indexOf('--');
-  const scanArgs = stopIdx === -1 ? rawArgs : rawArgs.slice(0, stopIdx);
+  const isCreateLauncher =
+    process.env.AGY_CREATE_LAUNCHER === '1' ||
+    /(?:^|[/\\])create-(?:agy|antigravity-sidecar)(?:[/\\]|$|\.)/i.test(process.argv[1] || '');
+  const isNonInitSubcmd = ['lint', 'build-plugin', 'pack-smoke', 'registry-entry'].includes(
+    rawArgs[0]
+  );
+
+  const normalizedForMeta =
+    isCreateLauncher || !isNonInitSubcmd ? stripFirstDashSeparator(rawArgs) : rawArgs;
+  const stopIdx = normalizedForMeta.indexOf('--');
+  const scanArgs = stopIdx === -1 ? normalizedForMeta : normalizedForMeta.slice(0, stopIdx);
 
   if (scanArgs.includes('--help') || scanArgs.includes('-h')) {
     console.log(USAGE);
     return;
   }
 
-  if (rawArgs.length === 1 && (rawArgs[0] === '--version' || rawArgs[0] === '-v')) {
+  if (
+    normalizedForMeta.length === 1 &&
+    (normalizedForMeta[0] === '--version' || normalizedForMeta[0] === '-v')
+  ) {
     console.log(KIT_VERSION);
+    return;
+  }
+
+  if (isCreateLauncher) {
+    await runInit(rawArgs, 0);
     return;
   }
 

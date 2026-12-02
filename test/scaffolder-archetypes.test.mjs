@@ -727,7 +727,146 @@ describe('scaffoldProject archetypes (Task 3)', () => {
     }
   });
 
-  it('5. sidecar .githooks & smoke.test.mjs: blocks staged sidecar.json leaks while allowing unstaged live-junction workspace_uris on disk, and syncs deps on post-merge / post-checkout', () => {
+  it('5. hardens scaffoldProject pre-flight containment, staging rollback, --force cleanup, plugin package.json#files, launch remediation, and MCP BOM parsing', async () => {
+    const { lstatSync, mkdirSync, symlinkSync, writeFileSync } = await import('node:fs');
+    const { runPackSmoke } = await import('../lib/cli/pack-smoke.mjs');
+    const { removeLinkOrDir, KIT_ROOT } = await import('../lib/setup.mjs');
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-arch-harden-'));
+    try {
+      // Cross-archetype options rejected on direct programmatic calls
+      assert.throws(
+        () => scaffoldProject({ name: 'app', archetype: 'sidecar-ui', targetDir: join(tmp, 'bad1'), components: ['hooks'] }),
+        /components/i
+      );
+      assert.throws(
+        () => scaffoldProject({ name: 'plug', archetype: 'plugin', targetDir: join(tmp, 'bad2'), hideTitleBar: true }),
+        /hide-title-bar|hideTitleBar|plugin/i
+      );
+      assert.throws(
+        () => scaffoldProject({ name: 'plug', archetype: 'plugin', targetDir: join(tmp, 'bad3'), entrypoint: 'sidebar' }),
+        /entrypoint|plugin/i
+      );
+
+      // P0-2a: Non-package.json directory with existing README.md rejected without --force
+      const nonPkgRepo = join(tmp, 'existing-readme-repo');
+      mkdirSync(nonPkgRepo, { recursive: true });
+      writeFileSync(join(nonPkgRepo, 'README.md'), 'KEEP_ORIGINAL', 'utf8');
+      assert.throws(() => scaffoldProject({ name: 'notes', targetDir: nonPkgRepo }), /already exists/i);
+      assert.equal(readFileSync(join(nonPkgRepo, 'README.md'), 'utf8'), 'KEEP_ORIGINAL');
+
+      // P0-2b: Symlink/junction outDir rejected even with --force
+      const realDir = join(tmp, 'real-dir');
+      mkdirSync(realDir, { recursive: true });
+      const linkedOut = join(tmp, 'linked-out');
+      symlinkSync(realDir, linkedOut, process.platform === 'win32' ? 'junction' : 'dir');
+      assert.throws(
+        () => scaffoldProject({ name: 'notes', targetDir: linkedOut, force: true }),
+        /symbolic link|symlink/i
+      );
+
+      // P0-2c: Symlinked file inside outDir rejected without --force, and unlinked (never written through) with --force
+      const victimFile = join(tmp, 'victim-readme.md');
+      writeFileSync(victimFile, 'VICTIM_SECRET', 'utf8');
+      const symFileRepo = join(tmp, 'sym-file-repo');
+      mkdirSync(symFileRepo, { recursive: true });
+      try {
+        symlinkSync(victimFile, join(symFileRepo, 'README.md'), 'file');
+        assert.throws(() => scaffoldProject({ name: 'notes', targetDir: symFileRepo }), /exists|symlink/i);
+        assert.equal(readFileSync(victimFile, 'utf8'), 'VICTIM_SECRET');
+        scaffoldProject({ name: 'notes', targetDir: symFileRepo, force: true });
+        assert.equal(readFileSync(victimFile, 'utf8'), 'VICTIM_SECRET', 'external symlink target must remain untouched');
+        assert.equal(lstatSync(join(symFileRepo, 'README.md')).isSymbolicLink(), false);
+      } catch (err) {
+        if (err?.code !== 'EPERM') throw err;
+      }
+
+      // P0-2d: Strict-lint failures abort in staging without creating outDir
+      const dirtyLong = join(tmp, 'dirty-long');
+      assert.throws(
+        () =>
+          scaffoldProject({
+            name: 'enterprise-observability-telemetry-helper',
+            archetype: 'plugin',
+            targetDir: dirtyLong,
+          }),
+        /MCP-NAME-01/
+      );
+      assert.equal(existsSync(dirtyLong), false, 'failed staging lint must not create outDir');
+
+      const dirtyRuleVar = join(tmp, 'dirty-rule-var');
+      assert.throws(
+        () =>
+          scaffoldProject({
+            name: 'demo',
+            archetype: 'plugin',
+            components: ['rules'],
+            title: 'My ${PLUGIN_ROOT} Tool',
+            targetDir: dirtyRuleVar,
+          }),
+        /VAR-RULE-01/
+      );
+      assert.equal(existsSync(dirtyRuleVar), false, 'failed staging lint must not create outDir');
+
+      // P0-2e: --force archetype/version transitions clean stale files while preserving user lib/custom.mjs
+      const morphDir = join(tmp, 'morph');
+      scaffoldProject({ name: 'notes', archetype: 'sidecar-mcp', targetDir: morphDir });
+      const bumpedHub = JSON.parse(readFileSync(join(morphDir, 'hub-manifest.json'), 'utf8'));
+      bumpedHub.version = '2.0.0';
+      writeFileSync(join(morphDir, 'hub-manifest.json'), JSON.stringify(bumpedHub, null, 2));
+
+      scaffoldProject({ name: 'notes', archetype: 'plugin-sidecar', targetDir: morphDir, force: true });
+      assert.equal(existsSync(join(morphDir, 'hub-manifest.json')), false);
+      assert.equal(existsSync(join(morphDir, 'sidecar.json')), false);
+      assert.equal(existsSync(join(morphDir, 'mcp.mjs')), false);
+      assert.equal(existsSync(join(morphDir, 'lib', 'shared.mjs')), true);
+      // P2-5: plugin-sidecar launch.mjs remediation command uses build:plugin + agy plugin install
+      const hybridLaunch = readFileSync(join(morphDir, 'plugin', 'sidecars', 'notes', 'launch.mjs'), 'utf8');
+      assert.match(hybridLaunch, /remediationCommand:.*agy plugin install \.\/dist\/plugin\/agy-notes/);
+
+      writeFileSync(join(morphDir, 'lib', 'custom.mjs'), 'export const userOwned = true;\n', 'utf8');
+      scaffoldProject({ name: 'notes', archetype: 'plugin', targetDir: morphDir, force: true });
+      assert.equal(existsSync(join(morphDir, 'lib', 'shared.mjs')), false);
+      assert.equal(existsSync(join(morphDir, 'lib', 'custom.mjs')), true, 'user lib/custom.mjs preserved');
+
+      scaffoldProject({ name: 'notes', archetype: 'sidecar-ui', targetDir: morphDir, force: true });
+      assert.equal(existsSync(join(morphDir, 'plugin')), false);
+
+      // P1-4: plugin & plugin-sidecar include package.json#files and pass pack-smoke when private: false
+      const pubPlugDir = join(tmp, 'pub-plug');
+      scaffoldProject({ name: 'pub-plug', archetype: 'plugin', targetDir: pubPlugDir, components: ['mcp'] });
+      const pubPkg = JSON.parse(readFileSync(join(pubPlugDir, 'package.json'), 'utf8'));
+      assert.deepEqual(pubPkg.files, ['plugin']);
+      pubPkg.private = false;
+      writeFileSync(join(pubPlugDir, 'package.json'), JSON.stringify(pubPkg, null, 2) + '\n', 'utf8');
+      const smokeRes = await runPackSmoke({ repoRoot: pubPlugDir, kitRoot: KIT_ROOT, agyValidate: false });
+      assert.ok(smokeRes.npmTarball);
+      assert.ok(smokeRes.pluginTarball);
+
+      // P3-1: generated plugin/mcp/server.mjs strips UTF-8 BOM from plugin.json
+      const rawPlugJson = readFileSync(join(pubPlugDir, 'plugin', 'plugin.json'), 'utf8');
+      writeFileSync(join(pubPlugDir, 'plugin', 'plugin.json'), `\uFEFF${rawPlugJson}`, 'utf8');
+      const mcpMod = await import(`${pathToFileURL(join(pubPlugDir, 'plugin', 'mcp', 'server.mjs')).href}?bom=1`);
+      assert.equal(Array.isArray(mcpMod.TOOLS), true);
+
+      // Peer review #1: --force stale cleanup must NOT traverse symlinked outDir/lib and delete external shared.mjs
+      const victimLibDir = join(tmp, 'victim-lib');
+      mkdirSync(victimLibDir, { recursive: true });
+      writeFileSync(join(victimLibDir, 'shared.mjs'), 'export const victim = true;\n', 'utf8');
+      const evilLibDir = join(tmp, 'evil-lib-repo');
+      mkdirSync(evilLibDir, { recursive: true });
+      symlinkSync(victimLibDir, join(evilLibDir, 'lib'), process.platform === 'win32' ? 'junction' : 'dir');
+      scaffoldProject({ name: 'notes', archetype: 'sidecar-ui', targetDir: evilLibDir, force: true });
+      assert.equal(
+        existsSync(join(victimLibDir, 'shared.mjs')),
+        true,
+        '--force stale cleanup must never delete external shared.mjs through symlinked outDir/lib'
+      );
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('6. sidecar .githooks & smoke.test.mjs: blocks staged sidecar.json leaks while allowing unstaged live-junction workspace_uris on disk, and syncs deps on post-merge / post-checkout', () => {
     assert.equal(buildSidecarGitHooks, buildSidecarGitHooksDirect);
     const hooks = buildSidecarGitHooks();
     assert.match(hooks.preCommit, /^#!\/usr\/bin\/env sh\n/);

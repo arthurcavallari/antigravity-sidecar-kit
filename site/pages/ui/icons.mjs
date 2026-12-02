@@ -35,7 +35,7 @@ const BUILT_IN_ICON_NAMES = [
 export default {
   id: 'ui-icons',
   route: '/ui/icons/',
-  section: 'UI Foundations',
+  section: 'UI System',
   title: 'Icons (`AgyUI.ICONS`)',
   description:
     'Render 31 Material Symbols icons embedded as SVG path data (no font or network request) with `iconSvg()` and `iconEl()`, and add your own with `registerIcons()`.',
@@ -63,7 +63,8 @@ export default {
 buttonEl.prepend(iconEl('terminal', 16));
 
 // 2. Render inline SVG string inside markup
-const badgeMarkup = \`<span class="agy-badge running">\${iconSvg('verified', 14)} Verified</span>\`;
+const iconHtml = iconSvg('verified', 14);
+const badgeMarkup = \`<span class="agy-badge running">\${iconHtml} Verified</span>\`;
 
 // 3. Register custom 0 -960 960 960 Material Symbols SVG path data
 registerIcons({

@@ -12,7 +12,7 @@
 
 > Zero-dependency SDK, interactive UI component library (`AgyUI`), archetype scaffolder (`create-agy`), and packaging CLI for **Google Antigravity** Auxiliary Pane sidecars and native plugins.
 
-- **Interactive Component & SDK Documentation:** [**arthurcavallari.github.io/antigravity-sidecar-kit**](https://arthurcavallari.github.io/antigravity-sidecar-kit/) — live `AgyUI` component demos, 19 Antigravity IDE theme presets (`Normal` & `High Contrast`), `Aux 340px` & `Sidebar 280px` viewport previews, and 100% API reference.
+- **Interactive Component & SDK Documentation:** [**arthurcavallari.github.io/antigravity-sidecar-kit**](https://arthurcavallari.github.io/antigravity-sidecar-kit/) — [**Quick Start**](https://arthurcavallari.github.io/antigravity-sidecar-kit/getting-started/quick-start/), three-layer architecture (`UI System` → `UI Components` → `Sidecar & Plugin SDK`), live `AgyUI` demos, 19 Antigravity IDE theme presets (`Normal` & `High Contrast`), `Aux 340px` & `Sidebar 280px` viewport previews, and 100% API reference.
 - **Agent-Ready Reference Bundles:** [`llms.txt`](https://arthurcavallari.github.io/antigravity-sidecar-kit/llms.txt) and [`llms-full.txt`](https://arthurcavallari.github.io/antigravity-sidecar-kit/llms-full.txt) for coding agents.
 - **Zero External Dependencies:** Pure Node.js (`>= 20.0.0`) ESM toolkit retaining `0 External Deps` in [**Antigravity Hangar**](https://github.com/arthurcavallari/antigravity-hangar) and powering [**Antigravity Context Monitor**](https://github.com/arthurcavallari/antigravity-context-monitor).
 

@@ -1,7 +1,7 @@
 export default {
   id: 'ui-setup',
   route: '/ui/setup/',
-  section: 'UI Foundations',
+  section: 'UI System',
   title: 'UI Route & Asset Setup',
   description:
     'Serve the host stylesheet, shell runtime and `AgyUI` bundles from a sidecar server and load them in `ui/index.html` (`setupSidecarServer`).',
@@ -30,7 +30,7 @@ const app = createSidecarApp();
 setupSidecarServer(app, {
   uiDir: fileURLToPath(new URL('./ui', import.meta.url)),
   uiModules: ['core', 'controls', 'surfaces', 'overlays'], // or 'all' (default)
-  // \`assets\` replaces the default { '/': index.html } map, so list every file in ui/ the page loads.
+  // List every static file in ui/ that index.html loads:
   assets: {
     '/': ['index.html', 'text/html; charset=utf-8'],
     '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
@@ -40,6 +40,12 @@ setupSidecarServer(app, {
 });
 
 await app.run();`,
+        },
+        {
+          type: 'callout',
+          variant: 'info',
+          title: 'Trimming AgyUI vs. Bringing Custom CSS',
+          text: 'Pass `uiModules: [...]` to trim unused `AgyUI` widgets, or pass `registerUi: false` when you only want `--agy-*` tokens and `window.AgyShell` without loading `/ui.css` or `/ui.js`.',
         },
         {
           type: 'p',
@@ -86,6 +92,7 @@ await app.run();`,
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>My Sidecar</title>
   <script src="/preload.js"></script>
   <link rel="stylesheet" href="/compiled_tailwind.css" />
@@ -94,6 +101,59 @@ await app.run();`,
   <link rel="stylesheet" href="/styles.css" />
   <script src="/shell.js"></script>
   <script defer src="/ui.js"></script>
+</head>
+<body>
+  <main id="app"></main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>`,
+        },
+      ],
+    },
+    {
+      id: 'standalone-shell-only',
+      heading: 'Using the UI System Without `AgyUI` Components',
+      blocks: [
+        {
+          type: 'p',
+          text: 'If your sidecar uses custom CSS or another component library and only needs Antigravity theme tokens (`--agy-*`, `--text-*`), host `postMessage` sync, URL/visibility helpers, and sandboxed downloads (`window.AgyShell`), pass `registerUi: false` to `setupSidecarServer()` and omit `/ui.css` and `/ui.js`:',
+        },
+        {
+          type: 'code',
+          lang: 'js',
+          label: 'server.mjs (shell-only)',
+          code: `import { fileURLToPath } from 'node:url';
+import { createSidecarApp, setupSidecarServer } from 'antigravity-sidecar-kit/server';
+
+const app = createSidecarApp();
+setupSidecarServer(app, {
+  uiDir: fileURLToPath(new URL('./ui', import.meta.url)),
+  registerUi: false,
+  assets: {
+    '/': ['index.html', 'text/html; charset=utf-8'],
+    '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+    '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  },
+});
+
+await app.run();`,
+        },
+        {
+          type: 'code',
+          lang: 'html',
+          label: 'ui/index.html (shell-only)',
+          code: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Custom-Styled Sidecar</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/compiled_tailwind.css" />
+  <link rel="stylesheet" href="/shell.css" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/shell.js"></script>
 </head>
 <body>
   <main id="app"></main>

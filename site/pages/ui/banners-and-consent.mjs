@@ -1,7 +1,7 @@
 export default {
   id: 'components-banners',
   route: '/components/banners/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Banners & Consent Bars',
   description:
     'Provides inline callout banners (`.agy-banner`) styled after Antigravity 2.29 callouts, and `.agy-consent-bar`, a styled prompt for asking the user before the sidecar messages the agent.',
@@ -69,8 +69,12 @@ const bar = html\`
   <div class="agy-consent-bar">
     <span>Allow sidecar to escalate error log to chat?</span>
     <div class="agy-consent-actions">
-      <button type="button" class="agy-btn agy-btn-xs agy-btn-ghost" onClick=\${dismiss}>Decline</button>
-      <button type="button" class="agy-btn agy-btn-xs agy-btn-primary" onClick=\${confirmSend}>Allow</button>
+      <button type="button" class="agy-btn agy-btn-xs agy-btn-ghost" onClick=\${dismiss}>
+        Decline
+      </button>
+      <button type="button" class="agy-btn agy-btn-xs agy-btn-primary" onClick=\${confirmSend}>
+        Allow
+      </button>
     </div>
   </div>
 \`;`,

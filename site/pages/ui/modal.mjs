@@ -1,7 +1,7 @@
 export default {
   id: 'components-modal',
   route: '/components/modal/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Modal & Download Dialog',
   description:
     'Styles modal dialogs (`.agy-modal`, `.agy-modal-backdrop`) and opens a file-export dialog with `openDownloadModal()`, which adds focus wrapping, Escape and backdrop dismissal, `inert` background and a clipboard fallback. The classes style only; there is no general modal helper.',
@@ -21,21 +21,30 @@ export default {
         {
           label: 'HTML',
           lang: 'html',
-          code: `<!-- Styling reference. Focus trap, Escape, inert and dismissal are implemented only by AgyUI.openDownloadModal(). -->
+          code: `<!-- Styling reference; focus trap & Escape require AgyUI.openDownloadModal(). -->
 <div class="agy-modal-backdrop">
-  <div class="agy-modal agy-download-modal" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+  <div
+    class="agy-modal agy-download-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="dlg-title"
+  >
     <div class="agy-modal-header">
       <h2 id="dlg-title" class="agy-modal-title">Export Session Markdown</h2>
-      <button type="button" class="agy-icon-btn agy-modal-close" aria-label="Close dialog">×</button>
+      <button type="button" class="agy-icon-btn agy-modal-close" aria-label="Close">×</button>
     </div>
     <div class="agy-modal-body">
-      <p class="agy-modal-desc">Save trajectory-summary.md directly or copy its contents.</p>
+      <p class="agy-modal-desc">Save trajectory-summary.md or copy its contents.</p>
       <div class="agy-modal-file">trajectory-summary.md</div>
     </div>
     <div class="agy-modal-actions">
       <button type="button" class="agy-btn agy-btn-secondary">Close</button>
       <button type="button" class="agy-btn agy-btn-secondary">Copy text</button>
-      <a class="agy-btn agy-btn-primary agy-download-link" href="blob:..." download="trajectory-summary.md">Download trajectory-summary.md</a>
+      <a
+        class="agy-btn agy-btn-primary agy-download-link"
+        href="blob:..."
+        download="trajectory-summary.md"
+      >Download</a>
     </div>
   </div>
 </div>`,
@@ -43,17 +52,18 @@ export default {
         {
           label: 'AgyShell.downloadFile / AgyUI.openDownloadModal',
           lang: 'js',
-          code: `// Call synchronously from a user gesture so the sandbox popup is not blocked.
-// Requires the shell script (window.AgyShell) and the AgyUI overlays module (modal fallback).
+          code: `// Call synchronously from a user gesture so sandbox popups are not blocked.
 exportBtn.addEventListener('click', async () => {
   const res = await window.AgyShell.downloadFile({
     filename: 'trajectory-summary.md',
     mimeType: 'text/markdown;charset=utf-8',
     title: 'Export Session Markdown',
-    produce: () => buildMarkdownReport(), // string | Blob | ArrayBuffer | TypedArray
+    produce: () => buildMarkdownReport(), // string | Blob | ArrayBuffer
   });
-  // res.mode: 'direct' (top-level / allow-downloads), 'popup', 'fallback' (modal or onFallback), 'failed'
-  if (!res.ok) window.AgyUI.showToast('Export failed', { description: res.error?.message, error: true });
+  // res.mode: 'direct' | 'popup' | 'fallback' | 'failed'
+  if (!res.ok) {
+    window.AgyUI.showToast('Export failed', { description: res.error?.message, error: true });
+  }
 });
 
 // Or invoke openDownloadModal directly with a Blob:

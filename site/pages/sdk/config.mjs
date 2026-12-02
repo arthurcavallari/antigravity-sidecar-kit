@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-config',
   route: '/sdk/config/',
-  section: 'Backend & Plugin SDK',
+  section: 'Sidecar SDK',
   title: 'Paths & Atomic Config Store (`./config`)',
   description:
     'Reads and writes Antigravity config files without a BOM or partial writes (`updateAgySidecarConfig`, `syncMcpServerConfig`) and resolves the OS paths they live in (`~/.gemini/config`, `app_storage.json`, `sidecar_data`).',
@@ -81,8 +81,8 @@ await syncMcpServerConfig({
         ['writeJsonFile', 'writeJsonFile(filePath, data, mode?) -> string', 'Alias for `writeJsonNoBom`.'],
         ['writeJsonAtomic', 'writeJsonAtomic(filePath, data, mode?) -> string', 'Creates parent directories, writes 2-space JSON plus a newline to a sibling temp file, and renames it over `filePath`. It retries the rename up to 3 times on EPERM/EBUSY/EACCES, then writes `filePath` directly, which is not atomic. `mode` is a number or `{ mode }` (e.g. `0o600`). Returns the written text.'],
         ['updateAgySidecarConfig', 'updateAgySidecarConfig(sidecarId, enabledOrPatch = true, configPath?, { createIfMissing? = false }?) -> boolean', 'Shallow-merges `{ enabled }` (or a patch object) into `sidecars[sidecarId]` of `config.json`, keeping existing keys such as `projectId`, and writes atomically. Returns false without writing if the file is missing (unless `createIfMissing: true`) or is not a JSON object.'],
-        ['syncMcpServerConfig', 'syncMcpServerConfig({ serverName, command?, args?, env?, enabled?, uninstall?, mcpConfigPath?, callLsRpcFn?, sidecarId? }) -> Promise<{ registered, enabled }>', 'Upserts `mcpServers[serverName] = { command, args, disabled: !enabled, env? }` in `mcp_config.json`, or deletes it with `uninstall: true`. Throws if the file is not a JSON object. If `callLsRpcFn` is passed (e.g. `callLsRpc` from `./rpc`), it then calls `RefreshMcpServers` (best effort).'],
-        ['writeServerInfo', 'writeServerInfo(dataDir, { port, token?, host?, pid?, startedAt? }) | writeServerInfo({ dataDir | (sidecarId, dataRoot?), port, token?, host?, pid?, startedAt? }) -> string | null', 'Writes `{ host, port, token, pid, startedAt }` to `<dataDir>/server_info.json` (`0o600`), where `dataDir` resolves to `<dataRoot || SIDECAR_DATA_ROOT>/<sidecarId>` when `sidecarId` is given (`dataRoot` without `sidecarId` returns `null`). Returns the path, or `null` if `dataDir` or `port` is missing.'],
+        ['syncMcpServerConfig', 'syncMcpServerConfig(options) -> Promise<{ registered, enabled }>', 'Upserts `mcpServers[serverName] = { command, args, disabled: !enabled, env? }` in `mcp_config.json` (`options`: `serverName`, `command`, `args`, `env`, `enabled`, `uninstall`, `mcpConfigPath`, `callLsRpcFn`, `sidecarId`), or deletes it when `uninstall: true`.'],
+        ['writeServerInfo', 'writeServerInfo(dataDir, info) | writeServerInfo(options) -> string | null', 'Writes `{ host, port, token, pid, startedAt }` to `<dataDir>/server_info.json` (`0o600`), resolving `<dataRoot || SIDECAR_DATA_ROOT>/<sidecarId>` when `sidecarId` is passed. Returns the path, or `null` if `dataDir` or `port` is missing.'],
         ['removeServerInfo', 'removeServerInfo(dataDir | { dataDir | (sidecarId, dataRoot?) }) -> void', 'Deletes `<dataDir>/server_info.json` without checking which process wrote it (`dataRoot` requires `sidecarId`).'],
       ],
     },

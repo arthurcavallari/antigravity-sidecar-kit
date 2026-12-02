@@ -1,7 +1,7 @@
 export default {
   id: 'components-toast',
   route: '/components/toast/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Toast Notifications',
   description:
     'Shows one toast at a time with `showToast()`, styled after Antigravity 2.29: title, optional description, error variant, an auto-dismiss timer that pauses on hover or focus, and a separate live region for screen readers.',

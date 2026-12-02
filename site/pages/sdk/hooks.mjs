@@ -1,7 +1,7 @@
 export default {
   id: 'sdk-hooks',
   route: '/sdk/hooks/',
-  section: 'Backend & Plugin SDK',
+  section: 'Plugin & Tooling SDK',
   title: 'Plugin Lifecycle Hooks (`./hooks`)',
   description:
     'Reads the `hooks.json` stdin payload (`readHookEnvelope`), writes the hook result to stdout (`writeHookResult`), and keeps per-session state (`createHookSessionStore`).',
@@ -25,7 +25,11 @@ export default {
           type: 'code',
           lang: 'js',
           label: 'hooks/guard.mjs',
-          code: `import { readHookEnvelope, writeHookResult, createHookSessionStore } from 'antigravity-sidecar-kit/hooks';
+          code: `import {
+  readHookEnvelope,
+  writeHookResult,
+  createHookSessionStore,
+} from 'antigravity-sidecar-kit/hooks';
 
 const env = await readHookEnvelope();
 const store = createHookSessionStore('agy-code-guard', env.sessionId);
@@ -33,7 +37,10 @@ const session = store.readState({ turns: 0 });
 
 store.writeState({ turns: (session.turns || 0) + 1 });
 // Pass platform: 'antigravity' (or omit platform) in Antigravity-only hooks
-await writeHookResult({ additionalContext: 'Verified by guard.' }, { hookEvent: env.hookEvent, platform: env.platform });`,
+await writeHookResult(
+  { additionalContext: 'Verified by guard.' },
+  { hookEvent: env.hookEvent, platform: env.platform }
+);`,
         },
       ],
     },
@@ -63,7 +70,7 @@ await writeHookResult({ additionalContext: 'Verified by guard.' }, { hookEvent: 
         ['normalizeHookEnvelope', 'normalizeHookEnvelope(rawObj, env?) -> HookEnvelope', 'Normalizes `platform`, `hookEvent`, `sessionId`, `toolName`, `mcpServerName`, `mcpToolName`, `toolInput`, `toolResponse`, `prompt`, `workspaceRoot`, and `pluginRoot`. Payloads without Antigravity/Cursor/Gemini markers default `platform` to `"claude"`, so Antigravity-only hooks tested with synthetic JSON should pass `platform: "antigravity"` (or omit `platform`) in `writeHookResult`.'],
         ['formatHookResult', 'formatHookResult(result, { platform? = "antigravity", hookEvent? = "PreToolUse" }?) -> string', 'Accepts `{ decision?, reason?, additionalContext?, updatedInput?, systemMessage?, envFileVars? }`. Returns `""` for an empty Antigravity `PreToolUse` result (no opinion) and `"{}"` for other empty results. For Antigravity it maps `updatedInput` to `overwrite` and `additionalContext` to `injectSteps` on `SessionStart` / `UserPromptSubmit` / `PreInvocation`. For Cursor it maps `permission` and top-level `additional_context`; for Claude, Cursor and Gemini it also emits `hookSpecificOutput.permissionDecision` (`"force_ask"` becomes `"ask"`).'],
         ['writeHookResult', 'writeHookResult(result, { stream?, platform? = "antigravity", hookEvent? = "PreToolUse" }?) -> Promise<void>', 'Writes `formatHookResult(result, { platform, hookEvent })` to `stream` (`process.stdout` by default). Does not read the platform from the envelope, so pass `env.platform` for non-Antigravity hosts.'],
-        ['createHookSessionStore', 'createHookSessionStore(namespace, sessionId, { baseDir? }?) -> { dir, seenDir, statePath, claimKey, hasKey, listKeys, claimSkill, hasSkill, listSkills, clear, readState, writeState }', 'Per-session store under `<baseDir or os.tmpdir()>/agy-hook-state/<namespace>/<sessionId>` (null `sessionId` becomes `"default-session"`). `claimKey(key)` is atomic across processes (exclusive file create; true only for the first caller). `writeState` replaces `state.json` atomically, but `readState` + `writeState` is not a transaction.'],
+        ['createHookSessionStore', 'createHookSessionStore(namespace, sessionId, { baseDir? }?) -> SessionStore', 'Per-session store (`{ dir, seenDir, statePath, claimKey, hasKey, listKeys, claimSkill, hasSkill, listSkills, clear, readState, writeState }`) under `<baseDir || os.tmpdir()>/agy-hook-state/<namespace>/<sessionId>`. `claimKey(key)` is atomic across processes.'],
         ['createAtomicSessionStore', 'createAtomicSessionStore(namespace, sessionId, opts?) -> Store', 'Alias for `createHookSessionStore`.'],
       ],
     },

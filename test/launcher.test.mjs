@@ -238,4 +238,116 @@ process.exit(0);
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('serves /_sidecar/health, omits body on HEAD, redacts unauthenticated output, honours isOutdatedError(output, exitCode), and exits cleanly on SIGINT without leaking listeners', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kit-launcher-hardening-'));
+    try {
+      const port = await getFreePort();
+      const crashScript = join(dir, 'crash-outdated.mjs');
+      writeFileSync(
+        crashScript,
+        `console.error('SENSITIVE_DIAGNOSTIC_TOKEN=xyz-999 OLD_RUNTIME_MARKER');\nprocess.exit(2);\n`,
+        'utf8'
+      );
+
+      const beforeListeners = {
+        SIGINT: process.listenerCount('SIGINT'),
+        SIGTERM: process.listenerCount('SIGTERM'),
+        SIGHUP: process.listenerCount('SIGHUP'),
+      };
+
+      const outdatedCalls = [];
+      let listeningPort = 0;
+      const launcherPromise = runSidecarLauncher({
+        entryScript: crashScript,
+        title: 'Hardened Sidecar',
+        cwd: dir,
+        forwardOutput: false,
+        registerSignalHandlers: true,
+        env: {
+          ...process.env,
+          [WEB_PORT_ENV_VAR]: String(port),
+          ANTIGRAVITY_SIDECAR_UI_TOKEN: 'secret-ui-tok',
+        },
+        isOutdatedError: (output, exitCode) => {
+          outdatedCalls.push({ outputType: typeof output, hasMarker: output.includes('OLD_RUNTIME_MARKER'), exitCode });
+          return output.includes('OLD_RUNTIME_MARKER') && exitCode === 2;
+        },
+        onDiagnosticListening: ({ port: p }) => {
+          listeningPort = p;
+        },
+      });
+
+      for (let i = 0; i < 40 && !listeningPort; i++) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.equal(listeningPort, port);
+      assert.deepEqual(outdatedCalls, [{ outputType: 'string', hasMarker: true, exitCode: 2 }]);
+
+      // 1. GET /_sidecar/health returns 200 JSON { ok: false, launcher: true }
+      const healthRes = await fetch(`http://127.0.0.1:${port}/_sidecar/health`);
+      assert.equal(healthRes.status, 200);
+      assert.match(healthRes.headers.get('content-type') || '', /application\/json/i);
+      assert.deepEqual(await healthRes.json(), { ok: false, launcher: true });
+
+      // 2. HEAD / and HEAD /_sidecar/health return 200 with empty body
+      const headRoot = await fetch(`http://127.0.0.1:${port}/`, { method: 'HEAD' });
+      assert.equal(headRoot.status, 200);
+      assert.equal(await headRoot.text(), '');
+
+      const headHealth = await fetch(`http://127.0.0.1:${port}/_sidecar/health`, { method: 'HEAD' });
+      assert.equal(headHealth.status, 200);
+      assert.equal(await headHealth.text(), '');
+
+      // 3. Outdated page served; now test failed page output redaction with custom env token
+      const unauthOutdated = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+      assert.match(unauthOutdated, /needs to be updated/);
+
+      // Switch script to generic crash (exit 1) so <pre class="output"> is rendered when authorized
+      writeFileSync(
+        crashScript,
+        `console.error('SENSITIVE_DIAGNOSTIC_TOKEN=xyz-999');\nprocess.exit(1);\n`,
+        'utf8'
+      );
+
+      // Unauthenticated retry must be rejected because env.ANTIGRAVITY_SIDECAR_UI_TOKEN was forwarded
+      const unauthRetry = await fetch(`http://127.0.0.1:${port}/__launcher/retry`, { method: 'POST' });
+      assert.equal(unauthRetry.status, 403);
+
+      listeningPort = 0;
+      const authRetry = await fetch(`http://127.0.0.1:${port}/__launcher/retry`, {
+        method: 'POST',
+        headers: { 'X-Sidecar-Token': 'secret-ui-tok', Origin: `http://127.0.0.1:${port}` },
+      });
+      assert.equal(authRetry.status, 200);
+
+      for (let i = 0; i < 40 && !listeningPort; i++) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.equal(listeningPort, port);
+
+      // Unauthenticated GET / omits <pre class="output"> while keeping diagnostic card + Retry button
+      const unauthFailed = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+      assert.match(unauthFailed, /Hardened Sidecar stopped/);
+      assert.match(unauthFailed, /id="retry"/);
+      assert.equal(unauthFailed.includes('SENSITIVE_DIAGNOSTIC_TOKEN'), false);
+      assert.equal(unauthFailed.includes('<pre class="output">'), false);
+
+      // Authenticated GET /?token=... includes <pre class="output">
+      const authFailed = await (await fetch(`http://127.0.0.1:${port}/?token=secret-ui-tok`)).text();
+      assert.match(authFailed, /SENSITIVE_DIAGNOSTIC_TOKEN=xyz-999/);
+      assert.match(authFailed, /<pre class="output">/);
+
+      // 4. Emit SIGINT while child === null (diagnostic HTTP server waiting) -> must resolve 0 and clean up listeners
+      process.emit('SIGINT', 'SIGINT');
+      const sigintExitCode = await launcherPromise;
+      assert.equal(sigintExitCode, 0);
+
+      assert.equal(process.listenerCount('SIGINT'), beforeListeners.SIGINT);
+      assert.equal(process.listenerCount('SIGTERM'), beforeListeners.SIGTERM);
+      assert.equal(process.listenerCount('SIGHUP'), beforeListeners.SIGHUP);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

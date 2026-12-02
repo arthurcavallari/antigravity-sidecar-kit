@@ -24,10 +24,11 @@ describe('antigravity-sidecar-kit CLI', () => {
   it('exposes all CLI bins and syncs both create-* wrapper packages to the kit version', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
     assert.equal(pkg.bin[pkg.name], 'bin/cli.mjs');
-    assert.equal(pkg.bin['create-antigravity-sidecar'], 'bin/cli.mjs');
-    assert.equal(pkg.bin['create-agy'], 'bin/cli.mjs');
+    assert.equal(pkg.bin['create-antigravity-sidecar'], 'bin/create-cli.mjs');
+    assert.equal(pkg.bin['create-agy'], 'bin/create-cli.mjs');
     assert.equal(pkg.bin['agy-sidecar-kit'], 'bin/cli.mjs');
     assert.equal(pkg.bin['agy-kit'], 'bin/cli.mjs');
+    assert.equal(existsSync(join(ROOT, 'bin', 'create-cli.mjs')), true);
 
     const sidecarWrapperPkg = JSON.parse(
       readFileSync(join(ROOT, 'packages', 'create-antigravity-sidecar', 'package.json'), 'utf8')
@@ -392,5 +393,141 @@ describe('antigravity-sidecar-kit CLI', () => {
     );
     assert.equal(cancelRun.status, 130, `stderr=${cancelRun.stderr}`);
     assert.doesNotMatch(cancelRun.stderr, /PromptCancelledError|at /);
+  });
+
+  it('routes subcommand-named projects cleanly via create-cli/wrappers, strips one -- passthrough, rejects leading-dash names, and guards missing flag values', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cli-routing-'));
+    try {
+      const createCli = join(ROOT, 'bin', 'create-cli.mjs');
+
+      // P1-1: create-cli.mjs scaffolds subcommand-colliding project names ('lint', 'init') instead of invoking subcommands
+      const lintProjRun = spawnSync(process.execPath, [createCli, 'lint', '-y'], {
+        cwd: tmp,
+        encoding: 'utf8',
+      });
+      assert.equal(lintProjRun.status, 0, lintProjRun.stderr);
+      assert.equal(existsSync(join(tmp, 'antigravity-lint', 'package.json')), true);
+
+      const initProjRun = spawnSync(process.execPath, [createCli, 'init', '-y'], {
+        cwd: tmp,
+        encoding: 'utf8',
+      });
+      assert.equal(initProjRun.status, 0, initProjRun.stderr);
+      assert.equal(existsSync(join(tmp, 'antigravity-init', 'package.json')), true);
+
+      // P1-1 fallback: already-published create-agy@1.0.0 wrapper (import 'antigravity-sidecar-kit/cli' without env var)
+      const legacyWrapDir = join(tmp, 'fake-npx', 'node_modules', 'create-agy', 'bin');
+      mkdirSync(legacyWrapDir, { recursive: true });
+      mkdirSync(join(tmp, 'fake-npx', 'node_modules'), { recursive: true });
+      symlinkSync(
+        ROOT,
+        join(tmp, 'fake-npx', 'node_modules', 'antigravity-sidecar-kit'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+      writeFileSync(
+        join(tmp, 'fake-npx', 'node_modules', 'create-agy', 'package.json'),
+        JSON.stringify({ name: 'create-agy', type: 'module' })
+      );
+      const legacyBin = join(legacyWrapDir, 'cli.mjs');
+      writeFileSync(legacyBin, "#!/usr/bin/env node\nimport 'antigravity-sidecar-kit/cli';\n");
+      const legacyLintProj = spawnSync(process.execPath, [legacyBin, 'pack-smoke', '-y'], {
+        cwd: tmp,
+        encoding: 'utf8',
+      });
+      assert.equal(legacyLintProj.status, 0, legacyLintProj.stderr);
+      assert.equal(existsSync(join(tmp, 'antigravity-pack-smoke', 'package.json')), true);
+
+      // P1-2: npx create-agy my-plug -- -a plugin -y strips single -- passthrough
+      const passthroughRun = spawnSync(
+        process.execPath,
+        [createCli, 'my-plug', '--', '-a', 'plugin', '-y'],
+        { cwd: tmp, encoding: 'utf8' }
+      );
+      assert.equal(passthroughRun.status, 0, passthroughRun.stderr);
+      assert.equal(existsSync(join(tmp, 'agy-my-plug', 'plugin', 'plugin.json')), true);
+
+      // P1-2: -- --help and <name> -- --help print usage and never scaffold ./antigravity-help/
+      const dashHelp = spawnSync(process.execPath, [CLI, '--', '--help'], {
+        cwd: tmp,
+        encoding: 'utf8',
+      });
+      assert.equal(dashHelp.status, 0);
+      assert.match(dashHelp.stdout, /Usage:/);
+      assert.equal(existsSync(join(tmp, 'antigravity-help')), false);
+
+      const positionalDashHelp = spawnSync(process.execPath, [CLI, 'my-plug', '--', '--help'], {
+        cwd: tmp,
+        encoding: 'utf8',
+      });
+      assert.equal(positionalDashHelp.status, 0, positionalDashHelp.stderr);
+      assert.match(positionalDashHelp.stdout, /Usage:/);
+      assert.equal(existsSync(join(tmp, 'antigravity-my-plug')), false);
+
+      // P1-2: leading-dash project name via --name=--help is rejected
+      const badDashName = spawnSync(process.execPath, [CLI, '--name=--help', '-y'], {
+        cwd: tmp,
+        encoding: 'utf8',
+      });
+      assert.equal(badDashName.status, 1);
+      assert.equal(existsSync(join(tmp, 'antigravity-help')), false);
+
+      // P1-6: readFlagValue rejects missing option value when followed by another flag
+      for (const badArgs of [
+        ['my-app', '--dir', '-y'],
+        ['my-app', '-a', 'plugin', '--components', '-y'],
+        ['my-app', '--github', '-y'],
+        ['lint', '--dir', '--strict'],
+      ]) {
+        const res = spawnSync(process.execPath, [CLI, ...badArgs], {
+          cwd: tmp,
+          encoding: 'utf8',
+        });
+        assert.equal(res.status, 1, `expected ${JSON.stringify(badArgs)} to fail`);
+        assert.match(res.stderr, /Missing value for/i);
+      }
+
+      // P3-1: USAGE documents -a, --name, --ci, and --out-dir
+      const fullHelp = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
+      assert.match(fullHelp.stdout, /-a, --archetype/);
+      assert.match(fullHelp.stdout, /--name/);
+      assert.match(fullHelp.stdout, /--ci/);
+      assert.match(fullHelp.stdout, /--out-dir/);
+
+      // P1-3: lint fails on nonexistent dir, empty dir with zero manifests, and hybrid root sidecar.json + broken plugin/
+      const missingLint = spawnSync(process.execPath, [CLI, 'lint', join(tmp, 'does-not-exist')], {
+        encoding: 'utf8',
+      });
+      assert.equal(missingLint.status, 1);
+
+      const emptyLintDir = join(tmp, 'empty-lint-dir');
+      mkdirSync(emptyLintDir, { recursive: true });
+      const emptyLint = spawnSync(process.execPath, [CLI, 'lint', emptyLintDir], {
+        encoding: 'utf8',
+      });
+      assert.equal(emptyLint.status, 1);
+
+      const hybridRepo = join(tmp, 'hybrid-stale-sidecar');
+      mkdirSync(join(hybridRepo, 'plugin'), { recursive: true });
+      writeFileSync(
+        join(hybridRepo, 'package.json'),
+        JSON.stringify({ name: 'agy-hybrid', version: '1.0.0', agyPlugin: { pluginDir: 'plugin' } })
+      );
+      writeFileSync(
+        join(hybridRepo, 'sidecar.json'),
+        JSON.stringify({ command: 'node', args: ['server.mjs'] })
+      );
+      writeFileSync(join(hybridRepo, 'server.mjs'), '// stub\n');
+      writeFileSync(
+        join(hybridRepo, 'plugin', 'plugin.json'),
+        JSON.stringify({ name: 'agy-hybrid', version: '1.0.0' })
+      );
+      writeFileSync(join(hybridRepo, 'plugin', 'mcp_config.json'), '{ broken json', 'utf8');
+      const hybridLint = spawnSync(process.execPath, [CLI, 'lint', hybridRepo], {
+        encoding: 'utf8',
+      });
+      assert.equal(hybridLint.status, 1, 'lint must still inspect agyPlugin.pluginDir even when root sidecar.json exists');
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

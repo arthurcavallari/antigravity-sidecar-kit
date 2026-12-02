@@ -1,7 +1,7 @@
 export default {
   id: 'components-badges',
   route: '/components/badges/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Badges, Status Dots & Count Pills',
   description:
     'Shows daemon status with badges (`.agy-badge`), 6px status dots (`.agy-status-dot`) and count pills (`.agy-count-pill`), and normalizes status strings with `formatStatusBadge`.',

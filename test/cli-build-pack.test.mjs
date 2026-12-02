@@ -817,4 +817,65 @@ describe('Task 5: agy-bin, build-plugin, and pack-smoke', () => {
       removeLinkOrDir(tmp);
     }
   });
+
+  it('copies real shipped files when node_modules/antigravity-sidecar-kit is a junction/symlink, blocks interior kit symlinks, and enforces strict kebab plugin.json name', async () => {
+    const { lstatSync } = await import('node:fs');
+    const { bundleSidecarKit } = await import('../lib/setup.mjs');
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-linked-kit-'));
+    try {
+      // P0-5: linked node_modules/antigravity-sidecar-kit (pnpm / npm link / file:) must pack real files, never a symlink
+      const repoDir = join(tmp, 'agy-linked-plug');
+      scaffolder.scaffoldProject({
+        name: 'linked-plug',
+        archetype: 'plugin-sidecar',
+        targetDir: repoDir,
+      });
+      mkdirSync(join(repoDir, 'node_modules'), { recursive: true });
+      symlinkSync(
+        KIT_ROOT,
+        join(repoDir, 'node_modules', 'antigravity-sidecar-kit'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+
+      const built = buildPluginProject({
+        repoRoot: repoDir,
+        tar: true,
+        agyValidate: false,
+      });
+      const bundledDir = join(built.dir, 'node_modules', 'antigravity-sidecar-kit');
+      assert.equal(lstatSync(bundledDir).isSymbolicLink(), false, 'bundled kit must not be a symlink');
+      assert.equal(existsSync(join(bundledDir, 'lib', 'index.mjs')), true);
+      assert.equal(existsSync(join(bundledDir, 'site')), false, 'site/ dev tree must not be bundled');
+      assert.equal(existsSync(join(bundledDir, 'packages')), false, 'packages/ dev tree must not be bundled');
+      assert.equal(existsSync(join(bundledDir, 'scripts')), false, 'scripts/ dev tree must not be bundled');
+
+      const smoke = await runPackSmoke({ repoRoot: repoDir, agyValidate: false });
+      assert.ok(smoke.pluginTarball);
+
+      // Interior symlink inside untrusted kitRoot must be rejected by bundleSidecarKit
+      const fakeKit = join(tmp, 'poisoned-kit');
+      const outsideSecret = join(tmp, 'outside-secret');
+      mkdirSync(join(fakeKit, 'lib'), { recursive: true });
+      mkdirSync(outsideSecret, { recursive: true });
+      writeFileSync(join(outsideSecret, 'secret.txt'), 'TOP_SECRET', 'utf8');
+      writeJsonNoBom(join(fakeKit, 'package.json'), { name: 'antigravity-sidecar-kit', version: '1.11.0' });
+      symlinkSync(
+        outsideSecret,
+        join(fakeKit, 'lib', 'escaped'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+      const consumerTarget = join(tmp, 'consumer-target');
+      mkdirSync(consumerTarget, { recursive: true });
+      assert.throws(() => bundleSidecarKit(consumerTarget, fakeKit), /symbolic link|symlink|escape/i);
+
+      // P1-7: buildPluginProject rejects non-kebab plugin.json#name ("my_plugin")
+      const badSlugRepo = join(tmp, 'bad-slug-repo');
+      mkdirSync(join(badSlugRepo, 'plugin'), { recursive: true });
+      writeJsonNoBom(join(badSlugRepo, 'package.json'), { name: 'bad-slug', version: '1.0.0' });
+      writeJsonNoBom(join(badSlugRepo, 'plugin', 'plugin.json'), { name: 'my_plugin', version: '1.0.0' });
+      assert.throws(() => buildPluginProject({ repoRoot: badSlugRepo, agyValidate: false }), /kebab|Invalid plugin\.json/i);
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
 });

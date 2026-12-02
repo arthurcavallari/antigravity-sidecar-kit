@@ -1,7 +1,7 @@
 export default {
   id: 'components-buttons',
   route: '/components/buttons/',
-  section: 'Components',
+  section: 'UI Components',
   title: 'Buttons & Icon Buttons',
   description:
     'Styles pill and icon buttons (`.agy-btn`, `.agy-icon-btn`) to match Antigravity\'s own Button component: five variants, four heights, and a `.spinning` state for icons.',
@@ -55,7 +55,9 @@ const actions = html\`
 <button type="button" class="agy-btn agy-btn-primary has-icon">Default (28px)</button>
 <button type="button" class="agy-btn agy-btn-md agy-btn-outline">Medium (32px)</button>
 <button type="button" class="agy-btn agy-btn-lg agy-btn-primary">Large (36px)</button>
-<button type="button" class="agy-icon-btn spinning" aria-label="Refreshing"><!-- AgyUI.iconSvg('refresh', 16) --></button>`,
+<button type="button" class="agy-icon-btn spinning" aria-label="Refreshing">
+  <!-- AgyUI.iconSvg('refresh', 16) -->
+</button>`,
         },
         {
           label: 'AgyUI.html',

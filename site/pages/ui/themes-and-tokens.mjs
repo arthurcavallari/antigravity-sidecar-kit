@@ -1,7 +1,7 @@
 export default {
   id: 'ui-themes',
   route: '/ui/themes/',
-  section: 'UI Foundations',
+  section: 'UI System',
   title: 'Design Tokens & Themes',
   description:
     'Style a sidecar with `--agy-*` CSS custom properties that follow the host theme, across 19 built-in Antigravity presets, Normal/High contrast, and `forced-colors`.',
@@ -14,6 +14,60 @@ export default {
         {
           type: 'p',
           text: 'The 19 built-in presets are 7 light and 12 dark (16 distinct names). Onyx is the current Antigravity default look (presets `Default Light` / `Default Dark`): pill-shaped controls and 12-24px radii. Font size follows the IDE `jetski.fontSize` setting in `app_storage.json`.',
+        },
+      ],
+    },
+    {
+      id: 'standalone-custom-css',
+      heading: 'Standalone Custom CSS with `./theme` & `./shell`',
+      blocks: [
+        {
+          type: 'p',
+          text: 'You can use the **UI System** layer (`./theme` + `./shell`) without loading `AgyUI` component widgets (`registerUi: false` in `setupSidecarServer()`, or serving `AGY_SHELL_CSS` and `AGY_CLIENT_JS` from any HTTP framework). Declare `<meta name="color-scheme" content="light dark">` in `<head>` and `color-scheme: light dark;` on `:root` so native scrollbars and form controls match immediately; inside cross-origin or Safari webviews where `prefers-color-scheme` does not track the parent frame, `/shell.js` explicitly syncs `html[data-theme]` and `:root` custom properties via `/preload.js` `postMessage` updates.',
+        },
+        {
+          type: 'code',
+          lang: 'css',
+          label: 'styles.css (standalone --agy-* tokens)',
+          code: `@layer agy-host, base, components;
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  body {
+    margin: 0;
+    background: var(--agy-canvas);
+    color: var(--agy-ink);
+    font: var(--text-base) / 1.5 var(--agy-font-sans);
+  }
+}
+
+@layer components {
+  .metric-panel {
+    background: var(--agy-card);
+    border: 1px solid var(--agy-card-edge, var(--agy-rule));
+    border-radius: var(--nux-radius-lg, var(--agy-radius-lg));
+    padding: 12px 16px;
+  }
+
+  .metric-action {
+    background: var(--agy-control);
+    color: var(--agy-ink);
+    border: 1px solid var(--agy-rule);
+    border-radius: var(--nux-radius-pill, var(--agy-radius-md));
+  }
+
+  .metric-action:hover:not(:disabled) {
+    /* Mix in oklab (never oklch with neutrals) for predictable gamut-safe hover tints */
+    background: color-mix(in oklab, var(--agy-accent) 16%, var(--agy-control));
+  }
+
+  .metric-action:disabled {
+    color: var(--agy-ink-faint);
+  }
+}`,
         },
       ],
     },
@@ -37,7 +91,7 @@ const theme = resolveHostTheme({
   preset: 'Tokyo Night',
   contrast: 1, // 1 = normal, 2 = high contrast
 });
-// theme.cssVariables -> { '--background': '#1A1B26', '--foreground': '#A9B1D6', '--primary': '#7AA2F7', ... }`,
+// theme.cssVariables -> { '--background': '#1A1B26', '--foreground': '#A9B1D6', ... }`,
         },
         {
           label: 'CSS Usage (--agy-*)',
@@ -50,7 +104,7 @@ const theme = resolveHostTheme({
 }
 
 .my-panel-subtitle {
-  /* 88% ink mixed into the canvas: >= 4.6:1 on 18 of 19 presets; Everforest Light measures 3.88:1 */
+  /* 88% ink mixed into canvas (>= 4.6:1 on 18 of 19 presets; Everforest Light 3.88:1) */
   color: var(--agy-ink-soft);
 }`,
         },
@@ -67,9 +121,8 @@ const theme = resolveHostTheme({
         {
           label: 'Onyx radii (managed by /shell.js)',
           lang: 'html',
-          code: `<!-- /shell.js sets this for Default Light/Dark (Onyx) payloads and removes it for other presets.
-     Set it by hand only when you do not load /shell.js.
-     Pill controls are styled after Antigravity 2.29. -->
+          code: `<!-- /shell.js sets this for Default Light/Dark (Onyx) and removes it for other presets.
+     Set it by hand only when you do not load /shell.js. -->
 <body data-newux-theme="onyx">
   <button class="agy-btn agy-btn-primary">Pill Action</button>
 </body>`,
