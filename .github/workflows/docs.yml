@@ -40,8 +40,9 @@ jobs:
       - id: npm_gate
         env:
           EVENT_NAME: ${{ github.event_name }}
+          INPUT_REF: ${{ inputs.ref }}
         run: |
-          if [ "${EVENT_NAME}" = "workflow_dispatch" ] || [ "${EVENT_NAME}" = "workflow_call" ]; then
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] || [ "${EVENT_NAME}" = "workflow_call" ] || [ -n "${INPUT_REF}" ]; then
             echo "can_deploy=true" >> "${GITHUB_OUTPUT}"
             exit 0
           fi

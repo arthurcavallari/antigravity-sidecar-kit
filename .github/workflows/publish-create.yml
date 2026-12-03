@@ -85,7 +85,8 @@ jobs:
         working-directory: .
         run: |
           sha="$(git rev-parse HEAD)"
-          runs="$(gh run list --workflow test.yml --commit "${sha}" --json status,conclusion)"
+          raw="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/test.yml/runs?branch=main&per_page=50")"
+          runs="$(printf '%s' "${raw}" | jq --arg sha "${sha}" '[.workflow_runs[] | select(.head_sha == $sha) | {status, conclusion}]')"
           running="$(printf '%s' "${runs}" | jq '[.[] | select(.status != "completed")] | length')"
           latest="$(printf '%s' "${runs}" | jq -r '.[0].conclusion // ""')"
           if [ "${running}" -gt 0 ] || [ "${latest}" != "success" ]; then
@@ -123,7 +124,19 @@ jobs:
       - name: Check the kit version it depends on is already on npm
         run: |
           range="$(node -p "require('./package.json').dependencies['antigravity-sidecar-kit']")"
-          if [ -z "$(npm view "antigravity-sidecar-kit@${range}" version)" ]; then
+          found=""
+          for attempt in $(seq 1 12); do
+            found="$(npm view "antigravity-sidecar-kit@${range}" version --prefer-online 2>/dev/null || true)"
+            if [ -n "${found}" ]; then
+              echo "Found antigravity-sidecar-kit satisfying ${range} (attempt ${attempt}/12)."
+              break
+            fi
+            if [ "${attempt}" -lt 12 ]; then
+              echo "Waiting 15s for antigravity-sidecar-kit@${range} to propagate on npm (attempt ${attempt}/12)..."
+              sleep 15
+            fi
+          done
+          if [ -z "${found}" ]; then
             echo "::error::antigravity-sidecar-kit@${range} is not published yet; release the kit first"
             exit 1
           fi

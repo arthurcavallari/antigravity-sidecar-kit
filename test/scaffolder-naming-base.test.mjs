@@ -455,6 +455,23 @@ describe('lib/scaffolder/base-layer.mjs & workflows', () => {
       const tagPushIdx = yml.indexOf('refs/tags/');
       assert.ok(mainPushIdx > 0 && tagPushIdx > mainPushIdx, `${label} must push HEAD:main before refs/tags/`);
 
+      // Must query ?branch=main&per_page=50 + jq --arg sha rather than --commit (which omits dependabot[bot] runs)
+      assert.equal(
+        yml.includes('--commit'),
+        false,
+        `${label} must not use gh run list --commit (GitHub head_sha filter omits Dependabot merge commits)`
+      );
+      assert.match(
+        yml,
+        /actions\/workflows\/test\.yml\/runs\?branch=main&per_page=50/,
+        `${label} must query test.yml runs on branch=main`
+      );
+      assert.match(
+        yml,
+        /jq --arg sha "\$\{sha\}"/,
+        `${label} must filter .head_sha == $sha via jq --arg sha`
+      );
+
       // Must tolerate superseded cancelled test.yml runs by checking running == 0 and latest == success
       assert.equal(
         yml.includes('select(.status != "completed" or .conclusion != "success")'),
@@ -463,6 +480,17 @@ describe('lib/scaffolder/base-layer.mjs & workflows', () => {
       );
       assert.match(yml, /\.\[0\]\.conclusion/, `${label} must inspect latest test.yml run conclusion`);
       assert.match(yml, /if:\s*env\.IS_DISPATCH\s*!=\s*'true'/, `${label} must gate publish steps on tag push`);
+    }
+
+    for (const [label, yml] of [
+      ['publish-create-agy.yml', publishCreateAgy],
+      ['publish-create.yml', publishCreate],
+    ]) {
+      assert.match(
+        yml,
+        /for attempt in \$\(seq 1 12\); do[\s\S]*?npm view "antigravity-sidecar-kit@\$\{range\}" version --prefer-online 2>\/dev\/null \|\| true/,
+        `${label} must retry npm view with || true while Sigstore provenance indexes`
+      );
     }
 
     assert.match(
