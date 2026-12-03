@@ -349,6 +349,9 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
     assert.match(wf, /pages:\s*write/);
     assert.match(wf, /id-token:\s*write/);
     assert.match(wf, /npm run docs:build/);
+    assert.match(wf, /INPUT_REF:\s*\$\{\{\s*inputs\.ref\s*\}\}/);
+    assert.match(wf, /\[\s*-n\s*"\$\{INPUT_REF\}"\s*\]/);
+    assert.doesNotMatch(wf, /run:\s*\|[\s\S]*?\$\{\{\s*inputs\.ref\s*\}\}/, 'inputs.ref must be passed via env, not interpolated in run:');
     assert.match(wf, /upload-pages-artifact/);
     assert.match(wf, /deploy-pages/);
 
