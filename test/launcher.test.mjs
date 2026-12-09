@@ -433,8 +433,12 @@ process.exit(0);
 
       // VF-09: Execute diagnostic page inline script in VM simulating SafeContentFrame blob: with bare search 'token=t1'
       const diagHtml = buildDiagnosticPageHtml('failed', { title: 'Notes', exitCode: 1 }, { pageId: 'pid-vf09' });
-      const scriptMatch = diagHtml.match(/<script>([\s\S]*?)<\/script>/);
-      assert.ok(scriptMatch, 'diagnostic HTML must contain inline <script>');
+      const openTag = '<script>';
+      const closeTag = '</script>';
+      const scriptStart = diagHtml.indexOf(openTag);
+      const scriptEnd = scriptStart >= 0 ? diagHtml.indexOf(closeTag, scriptStart + openTag.length) : -1;
+      assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, 'diagnostic HTML must contain inline <script>');
+      const inlineScript = diagHtml.slice(scriptStart + openTag.length, scriptEnd);
 
       let clickHandler = null;
       const sidecarFetches = [];
@@ -480,7 +484,7 @@ process.exit(0);
       };
       win.location = loc;
 
-      vm.runInNewContext(scriptMatch[1], {
+      vm.runInNewContext(inlineScript, {
         window: win,
         location: loc,
         document: { getElementById: (id) => (id === 'retry' ? btn : null) },

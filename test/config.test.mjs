@@ -241,16 +241,18 @@ describe('antigravity-sidecar-kit/config BOM-safe JSON helpers and config.json u
       join(absSidecarRoot, 'sidecar_data')
     );
     // Relative, drive-relative, whitespace-padded, ADS-colon, or cross-OS paths fall through safely
-    for (const badWinPath of ['../relative-escape', '/posix-drive-rel', '\\win-drive-rel', ` ${absSidecarRoot} `, 'C:\\appdata:ads']) {
+    const winSidecarRoot = 'C:\\Users\\dev\\agy-sidecar-appdata-238';
+    const winLegacyRoot = 'C:\\Users\\dev\\agy-legacy-appdata';
+    for (const badWinPath of ['../relative-escape', '/posix-drive-rel', '\\win-drive-rel', ` ${winSidecarRoot} `, 'C:\\appdata:ads']) {
       assert.equal(
         resolveSidecarDataRoot(
           {
             ANTIGRAVITY_SIDECAR_APP_DATA_DIR: badWinPath,
-            ANTIGRAVITY_APP_DATA_DIR: absLegacyRoot,
+            ANTIGRAVITY_APP_DATA_DIR: winLegacyRoot,
           },
           { platform: 'win32' }
         ),
-        join(absLegacyRoot, 'sidecar_data'),
+        'C:\\Users\\dev\\agy-legacy-appdata\\sidecar_data',
         `expected win32 invalid path ${JSON.stringify(badWinPath)} to be rejected`
       );
     }
