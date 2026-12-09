@@ -8,6 +8,7 @@ import {
   validateHubManifest,
   lintPluginOrSidecar,
 } from '../lib/manifest-validator.mjs';
+import { buildPluginProject } from '../lib/cli/build-plugin.mjs';
 
 describe('manifest-validator', () => {
   describe('validateSidecarJson', () => {
@@ -955,6 +956,372 @@ describe('manifest-validator', () => {
       } finally {
         removeLinkOrDir(rootTmp);
       }
+    });
+
+    it('2.38.0 SidecarSandboxConfig: validates allow_unrestricted_network, allow_unrestricted_rpcs, CLI skew advisories, cross-field rules, and Go-parity allowed_http_hosts syntax', () => {
+      const ok238 = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: {
+          allow_unrestricted_network: false,
+          allow_unrestricted_rpcs: false,
+          allowed_http_hosts: ['api.example.com', 'sub.api-2.example.com', 'xn--bcher-kva.example'],
+        },
+      });
+      assert.equal(ok238.valid, true);
+      assert.equal(ok238.errors.length, 0);
+      assert.equal(
+        ok238.warnings.some((w) => w.ruleId === 'SIDECAR-DRIFT-04'),
+        false,
+        'must not emit SIDECAR-DRIFT-04 on 2.38.0 allow_unrestricted_* fields'
+      );
+      const skewWarns = ok238.warnings.filter((w) => w.ruleId === 'SIDECAR-SANDBOX-02');
+      assert.equal(skewWarns.length, 2, 'warns on agy <= 1.5.20 --strict skew for fields 7 & 8');
+      assert.ok(skewWarns.every((w) => w.advisory === true));
+
+      // Duplicate snake + camelCase (including prototype-inherited) and non-boolean types fail with SIDECAR-DRIFT-04
+      const dupAndBadType = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: Object.assign(Object.create({ allow_unrestricted_rpcs: true }), {
+          allowUnrestrictedRpcs: false,
+          allow_unrestricted_network: 'true',
+        }),
+      });
+      assert.equal(dupAndBadType.valid, false);
+      assert.equal(dupAndBadType.errors.filter((e) => e.ruleId === 'SIDECAR-DRIFT-04').length, 2);
+
+      // Cross-field runtime ignore warnings matching SidecarManager.sandboxPolicy
+      const rpcsWithoutNet = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: { allow_unrestricted_network: false, allow_unrestricted_rpcs: true },
+      });
+      assert.ok(
+        rpcsWithoutNet.warnings.some(
+          (w) => w.ruleId === 'SIDECAR-SANDBOX-02' && !w.advisory && w.message.includes('allow_unrestricted_network')
+        )
+      );
+
+      const allowedRpcsWithUnrestrictedNet = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: { allow_unrestricted_network: true, allow_unrestricted_rpcs: false, allowed_rpcs: ['GetUserStatus'] },
+      });
+      assert.ok(
+        allowedRpcsWithUnrestrictedNet.warnings.some(
+          (w) => w.ruleId === 'SIDECAR-SANDBOX-02' && !w.advisory && w.message.includes('allowed_rpcs')
+        )
+      );
+
+      // Explicit allow_unrestricted_network: false overrides allow_full_network: true -> allowed_http_hosts is NOT redundant
+      const explicitNetFalseOverride = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: {
+          allow_unrestricted_network: false,
+          allow_full_network: true,
+          allowed_http_hosts: ['api.example.com'],
+        },
+      });
+      assert.equal(
+        explicitNetFalseOverride.warnings.some((w) => w.message.includes('allowed_http_hosts')),
+        false
+      );
+
+      // Redundant allowlists alongside unrestricted booleans emit non-advisory SIDECAR-SANDBOX-02 warnings
+      const redundant = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: {
+          allow_unrestricted_network: true,
+          allowed_http_hosts: ['api.example.com'],
+          allow_unrestricted_rpcs: true,
+          allowed_rpcs: ['GetUserStatus'],
+        },
+      });
+      assert.equal(redundant.valid, true);
+      assert.ok(
+        redundant.warnings.some((w) => w.ruleId === 'SIDECAR-SANDBOX-02' && !w.advisory && w.message.includes('allowed_http_hosts'))
+      );
+      assert.ok(
+        redundant.warnings.some((w) => w.ruleId === 'SIDECAR-SANDBOX-02' && !w.advisory && w.message.includes('allowed_rpcs'))
+      );
+
+      // Hosts rejected by language_server.exe Go regex (wildcards, single-label, IPv4/IPv6, numeric TLD, schemes, ports) fail
+      for (const badHost of [
+        '*.example.com',
+        'localhost',
+        '127.0.0.1',
+        '[::1]',
+        'foo.123',
+        'https://api.example.com',
+        'api.example.com:443',
+        'api.example.com/v1',
+        '*.com',
+        '*',
+        '.example.com',
+        'example.com.',
+      ]) {
+        const hostRes = validateSidecarJson({
+          command: 'node',
+          args: ['server.mjs'],
+          sandbox: { allowed_http_hosts: [badHost] },
+        });
+        assert.equal(hostRes.valid, false, `expected invalid host ${badHost} to be rejected`);
+      }
+
+      // Advisory CLI-skew warnings do not block lint --strict or buildPluginProject(--no-agy-validate), whereas non-advisory warnings do
+      const plugTmp = mkdtempSync(join(tmpdir(), 'kit-238-strict-build-'));
+      try {
+        mkdirSync(join(plugTmp, 'plugin', 'sidecars', 'pane'), { recursive: true });
+        writeFileSync(
+          join(plugTmp, 'package.json'),
+          JSON.stringify({ name: 'strict-238-demo', version: '1.0.0', agyPlugin: { copy: [] } })
+        );
+        writeFileSync(
+          join(plugTmp, 'plugin', 'plugin.json'),
+          JSON.stringify({ name: 'strict-238-demo', version: '1.0.0', description: 'demo' })
+        );
+        writeFileSync(join(plugTmp, 'plugin', 'sidecars', 'pane', 'server.mjs'), 'export const ok = 1;\n');
+        writeFileSync(
+          join(plugTmp, 'plugin', 'sidecars', 'pane', 'sidecar.json'),
+          JSON.stringify({
+            command: 'node',
+            args: ['server.mjs'],
+            sandbox: { allow_unrestricted_network: false, allow_unrestricted_rpcs: false },
+          })
+        );
+        assert.equal(lintPluginOrSidecar(join(plugTmp, 'plugin'), { strict: true }).valid, true);
+        const built = buildPluginProject({
+          repoRoot: plugTmp,
+          outRoot: join(plugTmp, 'dist'),
+          tar: false,
+          agyValidate: true,
+        });
+        assert.equal(built.pluginName, 'strict-238-demo');
+
+        // allow_unrestricted_network: null ALSO emits advisory SIDECAR-SANDBOX-02 so buildPluginProject skips agy <= 1.5.20 --strict
+        const nullNetVal = validateSidecarJson({
+          command: 'node',
+          args: ['server.mjs'],
+          sandbox: { allow_unrestricted_network: null },
+        });
+        assert.equal(nullNetVal.valid, true);
+        assert.equal(
+          nullNetVal.warnings.some((w) => w.ruleId === 'SIDECAR-SANDBOX-02' && w.advisory === true),
+          true,
+          'allow_unrestricted_network: null must emit advisory SIDECAR-SANDBOX-02 for agy <= 1.5.20 CLI skew'
+        );
+        writeFileSync(
+          join(plugTmp, 'plugin', 'sidecars', 'pane', 'sidecar.json'),
+          JSON.stringify({
+            command: 'node',
+            args: ['server.mjs'],
+            sandbox: { allow_unrestricted_network: null },
+          })
+        );
+        assert.equal(lintPluginOrSidecar(join(plugTmp, 'plugin'), { strict: true }).valid, true);
+        const builtNullNet = buildPluginProject({
+          repoRoot: plugTmp,
+          outRoot: join(plugTmp, 'dist-null-net'),
+          tar: false,
+          agyValidate: true,
+        });
+        assert.equal(builtNullNet.pluginName, 'strict-238-demo');
+
+        // checkSandboxPaths catches .. traversal into ~/.gemini/(config|antigravity) and untrimmed whitespace
+        const travSb = validateSidecarJson({
+          command: 'node',
+          args: ['server.mjs'],
+          sandbox: {
+            read_only_paths: ['/Users/alice/.gemini/other/../config', '/tmp/../Users/alice', ' /tmp/untrimmed '],
+            read_write_paths: ['C:\\Users\\alice\\.gemini\\foo\\..\\antigravity'],
+          },
+        });
+        assert.equal(travSb.warnings.filter((w) => w.ruleId === 'SIDECAR-SANDBOX-01').length, 4);
+
+        // Conflicting cross-field warning still fails strict lint
+        writeFileSync(
+          join(plugTmp, 'plugin', 'sidecars', 'pane', 'sidecar.json'),
+          JSON.stringify({
+            command: 'node',
+            args: ['server.mjs'],
+            sandbox: { allow_unrestricted_network: false, allow_unrestricted_rpcs: true },
+          })
+        );
+        assert.equal(lintPluginOrSidecar(join(plugTmp, 'plugin'), { strict: true }).valid, false);
+      } finally {
+        rmSync(plugTmp, { recursive: true, force: true });
+      }
+    });
+
+    it('VF-15: validates plugin.json disabled/suggestedPrompts/64-char name cap, rejects hooks/mcpServers keys, and emits JSON-BOM-01 on UTF-8 BOM manifests', () => {
+      const tmp = mkdtempSync(join(tmpdir(), 'kit-vf15-'));
+      try {
+        const plugDir = join(tmp, 'valid-238-plug');
+        mkdirSync(plugDir, { recursive: true });
+        writeFileSync(
+          join(plugDir, 'plugin.json'),
+          JSON.stringify({
+            name: 'valid-238-plug',
+            version: '1.0.0',
+            disabled: false,
+            suggestedPrompts: ['Audit this workspace', 'Summarize recent changes'],
+          }),
+          'utf8'
+        );
+        const okRes = lintPluginOrSidecar(plugDir, { strict: true });
+        assert.equal(okRes.valid, true, JSON.stringify(okRes));
+
+        // hooks and mcpServers are no longer in ALLOWED_PLUGIN_JSON_KEYS -> warn
+        writeFileSync(
+          join(plugDir, 'plugin.json'),
+          JSON.stringify({
+            name: 'valid-238-plug',
+            version: '1.0.0',
+            hooks: './hooks.json',
+            mcpServers: './mcp_config.json',
+          }),
+          'utf8'
+        );
+        const legacyKeysRes = lintPluginOrSidecar(plugDir);
+        assert.equal(
+          legacyKeysRes.warnings.filter((w) => w.ruleId === 'PLUGIN-SCHEMA-01').length,
+          2,
+          JSON.stringify(legacyKeysRes.warnings)
+        );
+
+        // Name > 64 chars -> PLUGIN-SCHEMA-01 error
+        writeFileSync(
+          join(plugDir, 'plugin.json'),
+          JSON.stringify({ name: 'a'.repeat(65), version: '1.0.0' }),
+          'utf8'
+        );
+        const longNameRes = lintPluginOrSidecar(plugDir);
+        assert.equal(longNameRes.valid, false);
+        assert.ok(longNameRes.errors.some((e) => e.ruleId === 'PLUGIN-SCHEMA-01'));
+
+        // Invalid disabled / suggestedPrompts types -> PLUGIN-SCHEMA-01 errors
+        writeFileSync(
+          join(plugDir, 'plugin.json'),
+          JSON.stringify({
+            name: 'valid-238-plug',
+            version: '1.0.0',
+            disabled: 'false',
+            suggestedPrompts: ['ok', 123],
+          }),
+          'utf8'
+        );
+        const badTypesRes = lintPluginOrSidecar(plugDir);
+        assert.equal(badTypesRes.valid, false);
+        assert.equal(badTypesRes.errors.filter((e) => e.ruleId === 'PLUGIN-SCHEMA-01').length, 2);
+
+        // JSON-BOM-01 on plugin.json, sidecar.json, sidecars/pane/sidecar.json, hooks.json, and mcp_config.json
+        const bomDir = join(tmp, 'bom-plug');
+        mkdirSync(join(bomDir, 'sidecars', 'pane'), { recursive: true });
+        writeFileSync(
+          join(bomDir, 'plugin.json'),
+          '\uFEFF' + JSON.stringify({ name: 'bom-plug', version: '1.0.0' }),
+          'utf8'
+        );
+        writeFileSync(
+          join(bomDir, 'sidecar.json'),
+          '\uFEFF' + JSON.stringify({ command: 'node', args: ['s.mjs'] }),
+          'utf8'
+        );
+        writeFileSync(join(bomDir, 's.mjs'), 'export const ok = 1;\n', 'utf8');
+        writeFileSync(
+          join(bomDir, 'sidecars', 'pane', 'sidecar.json'),
+          '\uFEFF' + JSON.stringify({ command: 'node', args: ['p.mjs'] }),
+          'utf8'
+        );
+        writeFileSync(join(bomDir, 'sidecars', 'pane', 'p.mjs'), 'export const ok = 1;\n', 'utf8');
+        writeFileSync(
+          join(bomDir, 'hooks.json'),
+          '\uFEFF' + JSON.stringify({ SessionStart: [] }),
+          'utf8'
+        );
+        writeFileSync(
+          join(bomDir, 'mcp_config.json'),
+          '\uFEFF' + JSON.stringify({ mcpServers: {} }),
+          'utf8'
+        );
+
+        const bomRes = lintPluginOrSidecar(bomDir);
+        assert.equal(bomRes.valid, false);
+        const bomFiles = bomRes.errors
+          .filter((e) => e.ruleId === 'JSON-BOM-01' && e.severity === 'error')
+          .map((e) => e.file)
+          .sort();
+        assert.deepEqual(bomFiles, [
+          'hooks.json',
+          'mcp_config.json',
+          'plugin.json',
+          'sidecar.json',
+          'sidecars/pane/sidecar.json',
+        ]);
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    });
+
+    it('VF-24: allows null on optional sandbox.allow_unrestricted_network, catches Win32 \\\\?\\ protected dirs, and rejects drive-relative backslash sandbox paths', () => {
+      const nullNetOk = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: {
+          allow_unrestricted_network: null,
+          allow_unrestricted_rpcs: false,
+        },
+      });
+      assert.equal(nullNetOk.valid, true, JSON.stringify(nullNetOk.errors));
+
+      const nullNetCamelOk = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: {
+          allowUnrestrictedNetwork: null,
+        },
+      });
+      assert.equal(nullNetCamelOk.valid, true, JSON.stringify(nullNetCamelOk.errors));
+
+      const nullRpcsBad = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: {
+          allow_unrestricted_rpcs: null,
+        },
+      });
+      assert.equal(nullRpcsBad.valid, false);
+      assert.ok(nullRpcsBad.errors.some((e) => e.ruleId === 'SIDECAR-DRIFT-04'));
+
+      // Win32 device prefix \\?\ and \\.\ protected directory detection + drive-relative \foo rejection
+      const winPathCheck = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: {
+          read_only_paths: [
+            '\\\\?\\C:\\Users\\alice',
+            '\\\\.\\C:\\Users\\alice\\.gemini\\config',
+            '//?/C:/Users/alice/.gemini/antigravity',
+            '\\drive-relative\\folder',
+          ],
+          read_write_paths: ['/tmp/safe-data', 'C:\\SafeData\\cache', '\\\\?\\C:\\SafeData\\cache'],
+        },
+      });
+      const sb01 = winPathCheck.warnings.filter((w) => w.ruleId === 'SIDECAR-SANDBOX-01');
+      assert.equal(sb01.length, 4, JSON.stringify(sb01));
+      assert.equal(
+        sb01.filter((w) => w.message.includes('overlaps protected')).length,
+        3,
+        JSON.stringify(sb01)
+      );
+      assert.equal(
+        sb01.filter((w) => w.message.includes('is not an absolute path')).length,
+        1,
+        JSON.stringify(sb01)
+      );
     });
   });
 });

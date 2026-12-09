@@ -1092,4 +1092,135 @@ describe('antigravity-sidecar-kit/state-sync SSE, mutate, notify, and MCP engine
       rmSync(tmpBrain, { recursive: true, force: true });
     }
   });
+
+  it('VF-08, VF-11, VF-26: supports v1/<realm>/<actor>/<id> qualified conversation IDs with realpath containment, HEAD /api/events without leaking SSE slots, trailing ok:true + CORS on ?format=json, and ANTIGRAVITY_EXECUTABLE_DATA_DIR brainDir discovery', async () => {
+    const { symlinkSync } = await import('node:fs');
+    const { StandaloneSidecarApp } = await import('../lib/server.mjs');
+    const tmpRoot = mkdtempSync(join(tmpdir(), 'kit-vf08-root-'));
+    const tmpBrain = mkdtempSync(join(tmpdir(), 'kit-vf08-brain-'));
+    const outsideDir = mkdtempSync(join(tmpdir(), 'kit-vf08-outside-'));
+    let app = null;
+    let sync = null;
+    try {
+      // VF-08: sanitizeConversationId accepts valid 4-segment v1/<realm>/<actor>/<id> and rejects traversal / invalid shapes
+      const validV1 = 'v1/default/jetski_remote@prod-1/550e8400-e29b-41d4-a716-446655440000';
+      assert.equal(sanitizeConversationId(validV1), validV1);
+      assert.equal(sanitizeConversationId('v1/../jetski_remote/550e8400'), null);
+      assert.equal(sanitizeConversationId('v1/default/jetski_remote'), null);
+      assert.equal(sanitizeConversationId('v1/default/jetski_remote/a/b'), null);
+      assert.equal(sanitizeConversationId('v2/default/jetski_remote/550e8400'), null);
+
+      const scopedSync = new StateSync({
+        sidecarId: 'scoped-v1',
+        conversationScoped: true,
+        brainDir: tmpBrain,
+        initialState: { count: 0 },
+      });
+      const mutV1 = scopedSync.handleMutate({ conversationId: validV1, patch: { count: 7 } });
+      assert.equal(mutV1.ok, true);
+      assert.deepEqual(scopedSync.getState(validV1), { count: 7 });
+      const expectedV1Path = join(
+        tmpBrain,
+        'v1',
+        'default',
+        'jetski_remote@prod-1',
+        '550e8400-e29b-41d4-a716-446655440000',
+        'scratch',
+        'sidecars',
+        'scoped-v1',
+        'state.json'
+      );
+      assert.equal(existsSync(expectedV1Path), true);
+
+      // Symlinked directory inside brainDir pointing outside brainDir MUST be rejected by realpathSync containment
+      const escapeConvId = 'v1/escape_realm/actor1/conv999';
+      mkdirSync(join(tmpBrain, 'v1', 'escape_realm', 'actor1'), { recursive: true });
+      let linkCreated = false;
+      try {
+        symlinkSync(
+          outsideDir,
+          join(tmpBrain, 'v1', 'escape_realm', 'actor1', 'conv999'),
+          process.platform === 'win32' ? 'junction' : 'dir'
+        );
+        linkCreated = true;
+      } catch {}
+      if (linkCreated) {
+        const escapeRes = scopedSync.handleMutate({ conversationId: escapeConvId, patch: { count: 99 } });
+        assert.equal(escapeRes.ok, false, 'symlink escape out of brainDir must be rejected');
+        assert.equal(existsSync(join(outsideDir, 'scratch')), false);
+      }
+      scopedSync.dispose();
+
+      // VF-26: resolveDefaultBrainDir walks ANTIGRAVITY_EXECUTABLE_DATA_DIR for sidecar_data -> sibling brain
+      const prevSidecarApp = process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR;
+      const prevLegacyApp = process.env.ANTIGRAVITY_APP_DATA_DIR;
+      const prevExecData = process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR;
+      try {
+        delete process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR;
+        delete process.env.ANTIGRAVITY_APP_DATA_DIR;
+        process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR = join(tmpRoot, 'profile-a', 'sidecar_data', 'notes', 'data');
+        const execDerivedSync = new StateSync({ sidecarId: 'notes', conversationScoped: true });
+        assert.equal(execDerivedSync.brainDir, join(tmpRoot, 'profile-a', 'brain'));
+        execDerivedSync.dispose();
+      } finally {
+        if (prevSidecarApp === undefined) delete process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR;
+        else process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR = prevSidecarApp;
+        if (prevLegacyApp === undefined) delete process.env.ANTIGRAVITY_APP_DATA_DIR;
+        else process.env.ANTIGRAVITY_APP_DATA_DIR = prevLegacyApp;
+        if (prevExecData === undefined) delete process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR;
+        else process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR = prevExecData;
+      }
+
+      // VF-11: HEAD /api/events does not consume activeSseStreams; ?format=json emits CORS headers and preserves top-level ok: true even when state.ok === false
+      app = new StandaloneSidecarApp({
+        port: 0,
+        uiToken: 'vf11-tok',
+        corsOrigins: ['https://abc.scf.usercontent.goog'],
+      });
+      sync = registerStateSyncRoutes(app, {
+        sidecarId: 'vf11-sc',
+        dataRoot: tmpRoot,
+        initialState: { ok: false, label: 'degraded-health' },
+      });
+      const srv = await app.run();
+      const base = `http://127.0.0.1:${srv.address().port}`;
+
+      for (let i = 0; i < 4; i++) {
+        const headSse = await fetch(`${base}/api/events?token=vf11-tok`, {
+          method: 'HEAD',
+          headers: { Origin: 'https://abc.scf.usercontent.goog' },
+        });
+        assert.equal(headSse.status, 200);
+        assert.equal(headSse.headers.get('access-control-allow-origin'), 'https://abc.scf.usercontent.goog');
+        assert.equal(await headSse.text(), '');
+      }
+      assert.equal(sync.activeSseStreams.size, 0, 'HEAD /api/events must not register active SSE streams');
+      assert.equal(sync.globalState.sseClients.size, 0);
+
+      const headJson = await fetch(`${base}/api/events?format=json&token=vf11-tok`, {
+        method: 'HEAD',
+        headers: { Origin: 'https://abc.scf.usercontent.goog' },
+      });
+      assert.equal(headJson.status, 200);
+      assert.equal(await headJson.text(), '');
+
+      const getJson = await fetch(`${base}/api/events?format=json&token=vf11-tok`, {
+        headers: {
+          Origin: 'https://abc.scf.usercontent.goog',
+          'X-Sidecar-Background-Poll': '1',
+        },
+      });
+      assert.equal(getJson.status, 200);
+      assert.equal(getJson.headers.get('access-control-allow-origin'), 'https://abc.scf.usercontent.goog');
+      const bodyJson = await getJson.json();
+      assert.equal(bodyJson.ok, true, 'top-level ok: true must not be overwritten by entry.currentState.ok === false');
+      assert.deepEqual(bodyJson.state, { ok: false, label: 'degraded-health' });
+    } finally {
+      sync?.dispose?.();
+      if (app) await app.close();
+      rmSync(tmpRoot, { recursive: true, force: true });
+      rmSync(tmpBrain, { recursive: true, force: true });
+      rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
 });

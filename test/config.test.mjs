@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   DEFAULT_MCP_CONFIG_PATH,
+  resolveSidecarDataRoot,
   readJsonSafe,
   readJsonFile,
   writeJsonNoBom,
@@ -227,5 +228,64 @@ describe('antigravity-sidecar-kit/config BOM-safe JSON helpers and config.json u
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('2.38.0 resolveSidecarDataRoot honors ANTIGRAVITY_SIDECAR_APP_DATA_DIR ahead of legacy env vars and rejects relative paths', () => {
+    const absSidecarRoot = join(tmpdir(), 'agy-sidecar-appdata-238');
+    const absLegacyRoot = join(tmpdir(), 'agy-legacy-appdata');
+    assert.equal(
+      resolveSidecarDataRoot({
+        ANTIGRAVITY_SIDECAR_APP_DATA_DIR: absSidecarRoot,
+        ANTIGRAVITY_APP_DATA_DIR: absLegacyRoot,
+      }),
+      join(absSidecarRoot, 'sidecar_data')
+    );
+    // Relative, drive-relative, whitespace-padded, ADS-colon, or cross-OS paths fall through safely
+    const winSidecarRoot = 'C:\\Users\\dev\\agy-sidecar-appdata-238';
+    const winLegacyRoot = 'C:\\Users\\dev\\agy-legacy-appdata';
+    for (const badWinPath of ['../relative-escape', '/posix-drive-rel', '\\win-drive-rel', ` ${winSidecarRoot} `, 'C:\\appdata:ads']) {
+      assert.equal(
+        resolveSidecarDataRoot(
+          {
+            ANTIGRAVITY_SIDECAR_APP_DATA_DIR: badWinPath,
+            ANTIGRAVITY_APP_DATA_DIR: winLegacyRoot,
+          },
+          { platform: 'win32' }
+        ),
+        'C:\\Users\\dev\\agy-legacy-appdata\\sidecar_data',
+        `expected win32 invalid path ${JSON.stringify(badWinPath)} to be rejected`
+      );
+    }
+    assert.equal(
+      resolveSidecarDataRoot(
+        {
+          ANTIGRAVITY_SIDECAR_APP_DATA_DIR: 'C:\\win-path-on-linux',
+          ANTIGRAVITY_APP_DATA_DIR: '/var/lib/agy',
+        },
+        { platform: 'linux' }
+      ),
+      '/var/lib/agy/sidecar_data'
+    );
+    assert.equal(
+      resolveSidecarDataRoot(
+        { ANTIGRAVITY_SIDECAR_APP_DATA_DIR: '/var/lib/agy' },
+        { platform: 'linux' }
+      ),
+      '/var/lib/agy/sidecar_data'
+    );
+    assert.equal(
+      resolveSidecarDataRoot(
+        { ANTIGRAVITY_EXECUTABLE_DATA_DIR: '/var/lib/agy/sidecar_data/notes' },
+        { platform: 'linux' }
+      ),
+      '/var/lib/agy/sidecar_data'
+    );
+    assert.equal(
+      resolveSidecarDataRoot(
+        { HOME: '/home/alice' },
+        { platform: 'linux' }
+      ),
+      '/home/alice/.gemini/antigravity/sidecar_data'
+    );
   });
 });

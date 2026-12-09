@@ -350,4 +350,171 @@ process.exit(0);
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('VF-09 & VF-26: diagnostic page normalizes search, uses window.sidecar.fetch + X-Sidecar-Background-Poll + blob: URL_CHANGED, handles OPTIONS CORS, and forwards env to resolveNodeLoaderArgs', async () => {
+    const { mkdirSync } = await import('node:fs');
+    const vm = await import('node:vm');
+    const dir = mkdtempSync(join(tmpdir(), 'kit-launcher-vf09-'));
+    try {
+      // VF-26: resolveNodeLoaderArgs rejects ADS colons / padded paths / relative USERPROFILE and runSidecarLauncher forwards { env }
+      const validSdkRoot = join(dir, 'custom-home', '.gemini', 'antigravity');
+      mkdirSync(join(validSdkRoot, 'lib', 'node_modules', 'sidecar_sdk'), { recursive: true });
+      writeFileSync(join(validSdkRoot, 'lib', 'node_modules', 'sidecar_sdk', 'register_loader.js'), '// ok\n', 'utf8');
+
+      const loaderFromHome = resolveNodeLoaderArgs([], {
+        env: {
+          ANTIGRAVITY_SIDECAR_APP_DATA_DIR: 'C:\\bad:ads',
+          ANTIGRAVITY_APP_DATA_DIR: ` ${validSdkRoot} `,
+          USERPROFILE: '../relative-home',
+          HOME: join(dir, 'custom-home'),
+        },
+      });
+      assert.ok(
+        loaderFromHome.some((a) => a.includes('custom-home') && a.includes('register_loader.js')),
+        `expected HOME fallback loader, got ${JSON.stringify(loaderFromHome)}`
+      );
+
+      let spawnedArgs = null;
+      await runSidecarLauncher({
+        entryScript: 'server.mjs',
+        env: {
+          ANTIGRAVITY_NODE_BIN: process.execPath,
+          ANTIGRAVITY_SIDECAR_APP_DATA_DIR: validSdkRoot,
+        },
+        spawnFn: (_cmd, cArgs) => {
+          spawnedArgs = cArgs;
+          return {
+            stdout: { on() {} },
+            stderr: { on() {} },
+            on(ev, cb) {
+              if (ev === 'close') setImmediate(() => cb(0, null));
+            },
+          };
+        },
+      });
+      assert.ok(
+        Array.isArray(spawnedArgs) && spawnedArgs.some((a) => a.includes('register_loader.js')),
+        `expected runSidecarLauncher to forward { env } to resolveNodeLoaderArgs, got ${JSON.stringify(spawnedArgs)}`
+      );
+
+      // VF-09: showPageUntilRetry OPTIONS preflight + CORS headers + non-loopback 403 on GET
+      const port = await getFreePort();
+      const abortCtrl = new AbortController();
+      let listening = false;
+      const pageWait = showPageUntilRetry('missing-deps', { title: 'Notes' }, {
+        port,
+        uiToken: 'tok-vf09',
+        signal: abortCtrl.signal,
+        onListening: () => {
+          listening = true;
+        },
+      });
+      for (let i = 0; i < 30 && !listening; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+
+      try {
+        const badGetOrigin = await fetch(`http://127.0.0.1:${port}/`, {
+          headers: { Origin: 'https://evil.example' },
+        });
+        assert.equal(badGetOrigin.status, 403);
+
+        const optRes = await fetch(`http://127.0.0.1:${port}/__launcher/retry`, {
+          method: 'OPTIONS',
+          headers: { Origin: 'http://127.0.0.1:4100' },
+        });
+        assert.equal(optRes.status, 204);
+        assert.equal(optRes.headers.get('access-control-allow-origin'), 'http://127.0.0.1:4100');
+        assert.match(optRes.headers.get('access-control-allow-headers') || '', /X-Sidecar-Background-Poll/i);
+      } finally {
+        abortCtrl.abort();
+        await pageWait;
+      }
+
+      // VF-09: Execute diagnostic page inline script in VM simulating SafeContentFrame blob: with bare search 'token=t1'
+      const diagHtml = buildDiagnosticPageHtml('failed', { title: 'Notes', exitCode: 1 }, { pageId: 'pid-vf09' });
+      const openTag = '<script>';
+      const closeTag = '</script>';
+      const scriptStart = diagHtml.indexOf(openTag);
+      const scriptEnd = scriptStart >= 0 ? diagHtml.indexOf(closeTag, scriptStart + openTag.length) : -1;
+      assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, 'diagnostic HTML must contain inline <script>');
+      const inlineScript = diagHtml.slice(scriptStart + openTag.length, scriptEnd);
+
+      let clickHandler = null;
+      const sidecarFetches = [];
+      const parentMessages = [];
+      const scheduledPolls = [];
+      let reloaded = false;
+      const btn = {
+        disabled: false,
+        textContent: 'Retry',
+        addEventListener(ev, fn) {
+          if (ev === 'click') clickHandler = fn;
+        },
+      };
+      const parentWin = {
+        postMessage(msg, targetOrigin) {
+          parentMessages.push({ msg, targetOrigin });
+        },
+      };
+      const win = {
+        parent: parentWin,
+        __ANTIGRAVITY_SIDECAR_SEARCH__: 'token=t1',
+        sidecar: {
+          async fetch(u, init) {
+            sidecarFetches.push({ url: u, init });
+            if (String(u).startsWith('/__launcher/retry')) {
+              return { ok: true, text: async () => '{"ok":true}' };
+            }
+            return {
+              ok: true,
+              url: 'http://127.0.0.1:51234/?token=t1',
+              text: async () => '<!doctype html><html><body>Recovered UI</body></html>',
+            };
+          },
+        },
+      };
+      const loc = {
+        protocol: 'blob:',
+        href: 'blob:https://abc.scf.usercontent.goog/1234',
+        search: '',
+        reload() {
+          reloaded = true;
+        },
+      };
+      win.location = loc;
+
+      vm.runInNewContext(inlineScript, {
+        window: win,
+        location: loc,
+        document: { getElementById: (id) => (id === 'retry' ? btn : null) },
+        URLSearchParams,
+        fetch: async () => assert.fail('must prefer window.sidecar.fetch when available'),
+        setTimeout: (fn) => {
+          scheduledPolls.push(fn);
+          return 1;
+        },
+      });
+
+      assert.equal(typeof clickHandler, 'function');
+      await clickHandler();
+      assert.equal(sidecarFetches[0]?.url, '/__launcher/retry?token=t1');
+      assert.equal(sidecarFetches[0]?.init?.headers?.['X-Sidecar-Token'], 't1');
+      assert.equal(scheduledPolls.length, 1);
+
+      await scheduledPolls[0]();
+      assert.equal(sidecarFetches[1]?.url, './?token=t1');
+      assert.equal(sidecarFetches[1]?.init?.headers?.['X-Sidecar-Token'], 't1');
+      assert.equal(sidecarFetches[1]?.init?.headers?.['X-Sidecar-Background-Poll'], '1');
+      assert.equal(reloaded, false, 'blob: frame must post URL_CHANGED instead of reloading revoked blob');
+      assert.deepEqual(JSON.parse(JSON.stringify(parentMessages)), [
+        {
+          msg: { type: 'URL_CHANGED', path: 'http://127.0.0.1:51234/?token=t1' },
+          targetOrigin: '*',
+        },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

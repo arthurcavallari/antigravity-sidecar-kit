@@ -27,7 +27,7 @@ const USAGE = [
   '  npx antigravity-sidecar-kit init <sidecar-name> [-a, --archetype <sidecar-ui|sidecar-mcp|plugin|plugin-sidecar>] [--name <name>] [-d, --dir <path>] [--pkg-name <name>] [--title <title>] [--description <text>] [--entrypoint <aux_pane|sidebar|full_pane>] [--hide-title-bar] [--components <skills,mcp,rules,hooks,agents>] [--author <name>] [--github <owner>] [--ci|--no-ci] [--yes|-y] [--force|-f]',
   '  npx antigravity-sidecar-kit lint [--fix] [--json] [--strict] [--dir <dir>] [dir]',
   '  npx antigravity-sidecar-kit build-plugin [--dir <dir>] [--out|--out-dir <out-dir>] [--no-tar] [--no-agy-validate] [--json] [dir]',
-  '  npx antigravity-sidecar-kit pack-smoke [--dir <dir>] [--json] [dir]',
+  '  npx antigravity-sidecar-kit pack-smoke [--dir <dir>] [--no-agy-validate] [--json] [dir]',
   '  npx antigravity-sidecar-kit registry-entry [--dir <dir>] [--sha256 <64-hex>] [--write <registry.json>] [--pr] [--hangar-repo <owner/repo>] [--no-agy-validate] [--json] [dir]',
   '',
   'Archetypes:',
@@ -288,7 +288,7 @@ function runLint(args) {
                 const warnings = [...res.warnings, ...sub.warnings.map(prefixItem)];
                 const fixedCount = res.fixedCount + sub.fixedCount;
                 const valid = strict
-                  ? errors.length === 0 && warnings.length === 0
+                  ? errors.length === 0 && warnings.every((w) => w.advisory === true)
                   : errors.length === 0;
                 res = { valid, errors, warnings, fixedCount };
               }
@@ -396,11 +396,16 @@ function runBuildPlugin(args) {
 async function runPackSmokeCli(args) {
   let dir = '';
   let json = false;
+  let agyValidate = true;
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--json') {
       json = true;
+      continue;
+    }
+    if (arg === '--no-agy-validate') {
+      agyValidate = false;
       continue;
     }
     const dirFlag = readFlagValue(args, i, '--dir');
@@ -421,6 +426,7 @@ async function runPackSmokeCli(args) {
 
   const res = await runPackSmoke({
     repoRoot: resolve(dir || process.cwd()),
+    agyValidate,
   });
 
   if (json) {
