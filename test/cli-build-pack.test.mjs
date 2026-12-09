@@ -25,7 +25,11 @@ import {
 } from '../lib/config.mjs';
 import { KIT_ROOT, removeLinkOrDir } from '../lib/setup.mjs';
 import * as scaffolder from '../lib/scaffolder.mjs';
-import { resolveAgyExecutable, spawnResolvedExecutable } from '../lib/cli/agy-bin.mjs';
+import {
+  resolveAgyExecutable,
+  spawnAgyIsolated,
+  spawnResolvedExecutable,
+} from '../lib/cli/agy-bin.mjs';
 import { buildPluginProject } from '../lib/cli/build-plugin.mjs';
 import { parseNpmPackJson, resolveNpmCommand, runPackSmoke } from '../lib/cli/pack-smoke.mjs';
 
@@ -874,6 +878,141 @@ describe('Task 5: agy-bin, build-plugin, and pack-smoke', () => {
       writeJsonNoBom(join(badSlugRepo, 'package.json'), { name: 'bad-slug', version: '1.0.0' });
       writeJsonNoBom(join(badSlugRepo, 'plugin', 'plugin.json'), { name: 'my_plugin', version: '1.0.0' });
       assert.throws(() => buildPluginProject({ repoRoot: badSlugRepo, agyValidate: false }), /kebab|Invalid plugin\.json/i);
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('VF-02 & VF-41: scrubs ANTIGRAVITY_SIDECAR_APP_DATA_DIR/LS/CSRF env in spawnAgyIsolated and runPackSmoke, filters advisory SIDECAR-SANDBOX-02 from strict-lint failure messages, and documents pack-smoke --no-agy-validate', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-vf02-41-'));
+    try {
+      // 1. bin/cli.mjs --help documents [--no-agy-validate] on pack-smoke
+      const helpRun = spawnSync(process.execPath, [join(KIT_ROOT, 'bin', 'cli.mjs'), '--help'], {
+        encoding: 'utf8',
+        windowsHide: true,
+      });
+      assert.equal(helpRun.status, 0);
+      assert.match(
+        helpRun.stdout,
+        /npx antigravity-sidecar-kit pack-smoke \[--dir <dir>\] \[--no-agy-validate\] \[--json\] \[dir\]/
+      );
+
+      // 2. spawnAgyIsolated clears ANTIGRAVITY_SIDECAR_APP_DATA_DIR, ANTIGRAVITY_EXECUTABLE_DATA_DIR, ANTIGRAVITY_LS_ADDRESS, and ANTIGRAVITY_CSRF_TOKEN
+      const dumpEnvScript = join(tmp, 'dump-agy-env.mjs');
+      writeFileSync(
+        dumpEnvScript,
+        [
+          'process.stdout.write(JSON.stringify({',
+          '  sidecarAppData: process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR ?? null,',
+          '  execDataDir: process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR ?? null,',
+          '  lsAddress: process.env.ANTIGRAVITY_LS_ADDRESS ?? null,',
+          '  csrfToken: process.env.ANTIGRAVITY_CSRF_TOKEN ?? null,',
+          '  appDataDir: process.env.ANTIGRAVITY_APP_DATA_DIR ?? null,',
+          '}));',
+        ].join('\n'),
+        'utf8'
+      );
+      const poisonedAppData = join(tmp, 'poisoned-sidecar-app-data');
+      mkdirSync(poisonedAppData, { recursive: true });
+      const probeRes = spawnAgyIsolated(dumpEnvScript, [], {
+        env: {
+          ...process.env,
+          ANTIGRAVITY_SIDECAR_APP_DATA_DIR: poisonedAppData,
+          ANTIGRAVITY_EXECUTABLE_DATA_DIR: join(tmp, 'poisoned-exec-data'),
+          ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:59999',
+          ANTIGRAVITY_CSRF_TOKEN: 'secret-csrf-token',
+        },
+      });
+      assert.equal(probeRes.status, 0, probeRes.stderr);
+      const childEnvSnap = JSON.parse(probeRes.stdout);
+      assert.equal(childEnvSnap.sidecarAppData, '');
+      assert.equal(childEnvSnap.execDataDir, '');
+      assert.equal(childEnvSnap.lsAddress, '');
+      assert.equal(childEnvSnap.csrfToken, '');
+      assert.ok(childEnvSnap.appDataDir && childEnvSnap.appDataDir !== poisonedAppData);
+
+      // 3. runPackSmoke clears ANTIGRAVITY_SIDECAR_APP_DATA_DIR so setup.mjs never resolves caller's sidecar_data
+      const scDir = join(tmp, 'antigravity-envguard');
+      scaffolder.scaffoldProject({
+        name: 'envguard',
+        archetype: 'sidecar-ui',
+        targetDir: scDir,
+      });
+      const setupPath = join(scDir, 'setup.mjs');
+      const origSetup = readFileSync(setupPath, 'utf8');
+      writeFileSync(
+        setupPath,
+        origSetup.replace(
+          /^#!.*\r?\n/,
+          `$&if (process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR) { throw new Error('Leaked ANTIGRAVITY_SIDECAR_APP_DATA_DIR=' + process.env.ANTIGRAVITY_SIDECAR_APP_DATA_DIR); }\n`
+        ),
+        'utf8'
+      );
+      const offlineEnv = {
+        ...process.env,
+        ANTIGRAVITY_SIDECAR_APP_DATA_DIR: poisonedAppData,
+        npm_config_registry: 'http://127.0.0.1:1',
+        npm_config_fetch_retries: '0',
+      };
+      const smokeOk = await runPackSmoke({
+        repoRoot: scDir,
+        kitRoot: KIT_ROOT,
+        env: offlineEnv,
+        agyValidate: false,
+      });
+      assert.ok(smokeOk.npmTarball);
+
+      // 4. VF-41: runPackSmoke standalone sidecar strict-lint failure filters advisory SIDECAR-SANDBOX-02
+      const scManifestPath = join(scDir, 'sidecar.json');
+      const baseScManifest = JSON.parse(readFileSync(scManifestPath, 'utf8'));
+      writeJsonNoBom(scManifestPath, {
+        ...baseScManifest,
+        bogus_field: true,
+        sandbox: {
+          allow_unrestricted_network: false,
+          allow_unrestricted_rpcs: false,
+        },
+      });
+      await assert.rejects(
+        () =>
+          runPackSmoke({
+            repoRoot: scDir,
+            kitRoot: KIT_ROOT,
+            env: offlineEnv,
+            agyValidate: false,
+          }),
+        (err) => {
+          assert.match(err.message, /SIDECAR-DRIFT-04/);
+          assert.doesNotMatch(err.message, /SIDECAR-SANDBOX-02/);
+          return true;
+        }
+      );
+
+      // 5. VF-41: buildPluginProject strict-lint failure filters advisory SIDECAR-SANDBOX-02
+      const plugRepo = join(tmp, 'agy-advisory-filter');
+      scaffolder.scaffoldProject({
+        name: 'advisory-filter',
+        archetype: 'plugin-sidecar',
+        targetDir: plugRepo,
+      });
+      const plugScPath = join(plugRepo, 'plugin', 'sidecars', 'advisory-filter', 'sidecar.json');
+      const basePlugSc = JSON.parse(readFileSync(plugScPath, 'utf8'));
+      writeJsonNoBom(plugScPath, {
+        ...basePlugSc,
+        bogus_field: true,
+        sandbox: {
+          allow_unrestricted_network: false,
+          allow_unrestricted_rpcs: false,
+        },
+      });
+      assert.throws(
+        () => buildPluginProject({ repoRoot: plugRepo, tar: false, agyValidate: false }),
+        (err) => {
+          assert.match(err.message, /SIDECAR-DRIFT-04/);
+          assert.doesNotMatch(err.message, /SIDECAR-SANDBOX-02/);
+          return true;
+        }
+      );
     } finally {
       removeLinkOrDir(tmp);
     }

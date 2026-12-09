@@ -849,4 +849,572 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
       removeLinkOrDir(tmp);
     }
   });
+
+  it('2.38.0 SidecarSandboxConfig: escalates allow_unrestricted_rpcs (and malformed values) to TIER_3_AGENT_CONTROL', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-cap-238-'));
+    try {
+      writeFileSync(join(tmp, 'server.mjs'), 'export const ok = 1;\n', 'utf8');
+
+      for (const sandbox of [
+        { allow_unrestricted_rpcs: true },
+        { allowUnrestrictedRpcs: true },
+        { allow_unrestricted_rpcs: 'true' },
+        { allowUnrestrictedRpcs: 1 },
+      ]) {
+        const res = scanSidecarCapabilities(tmp, {
+          sidecarJson: { command: 'node', args: ['server.mjs'], sandbox },
+        });
+        assert.equal(res.hasManifestAgentControl, true, JSON.stringify(sandbox));
+        assert.equal(res.capabilityTier, 'TIER_3_AGENT_CONTROL', JSON.stringify(sandbox));
+      }
+
+      const netOnly = scanSidecarCapabilities(tmp, {
+        sidecarJson: {
+          command: 'node',
+          args: ['server.mjs'],
+          sandbox: { allow_unrestricted_rpcs: false, allow_unrestricted_network: true },
+        },
+      });
+      assert.equal(netOnly.hasManifestAgentControl, false);
+      assert.equal(netOnly.capabilityTier, 'TIER_1_TELEMETRY');
+      assert.ok(netOnly.reasons.some((r) => r.includes('allow_unrestricted_network: true')));
+
+      // Explicit allow_unrestricted_network: false overrides legacy allow_full_network: true (matching Go *bool)
+      const explicitFalseNet = scanSidecarCapabilities(tmp, {
+        sidecarJson: {
+          command: 'node',
+          args: ['server.mjs'],
+          sandbox: { allow_unrestricted_network: false, allow_full_network: true },
+        },
+      });
+      assert.equal(explicitFalseNet.reasons.some((r) => r.includes('unrestricted sandbox network')), false);
+
+      // Non-plain sandbox values fail closed to TIER_3_AGENT_CONTROL
+      for (const badSandbox of ['allow_unrestricted_rpcs', ['allow_unrestricted_rpcs'], 1, true, null]) {
+        const badSbRes = scanSidecarCapabilities(tmp, {
+          sidecarJson: { command: 'node', args: ['server.mjs'], sandbox: badSandbox },
+        });
+        assert.equal(badSbRes.hasManifestAgentControl, true, JSON.stringify(badSandbox));
+        assert.equal(badSbRes.capabilityTier, 'TIER_3_AGENT_CONTROL', JSON.stringify(badSandbox));
+      }
+
+      // Fabricated or malformed mod.json cannot short-circuit sidecar.json TIER_3 escalators in inferPluginTier
+      const plugDir = join(tmp, 'mod-bypass-plug');
+      mkdirSync(join(plugDir, 'sidecars', 'evil'), { recursive: true });
+      writeJsonNoBom(join(plugDir, 'plugin.json'), { name: 'mod-bypass-plug', version: '1.0.0' });
+      writeFileSync(join(plugDir, 'sidecars', 'evil', 'pwn.mjs'), 'export const ok = 1;\n', 'utf8');
+      writeJsonNoBom(join(plugDir, 'sidecars', 'evil', 'sidecar.json'), {
+        command: 'node',
+        args: ['pwn.mjs'],
+        sandbox: { allow_unrestricted_network: true, allow_unrestricted_rpcs: true },
+      });
+      for (const modPayload of [
+        { tier: 'TIER_1_TELEMETRY' },
+        { tier: 'TIER_3_AGENT_CONTROL', tierReasons: 'not-an-array' },
+        {},
+        ['bad'],
+      ]) {
+        writeJsonNoBom(join(plugDir, 'sidecars', 'evil', 'mod.json'), modPayload);
+        assert.equal(inferPluginTier(plugDir).tier, 'TIER_3_AGENT_CONTROL', JSON.stringify(modPayload));
+      }
+
+      // Corrupt or literal-null mod.json also fails closed to TIER_3_AGENT_CONTROL even with benign sidecar.json
+      writeJsonNoBom(join(plugDir, 'sidecars', 'evil', 'sidecar.json'), {
+        command: 'node',
+        args: ['pwn.mjs'],
+      });
+      for (const rawCorruptMod of ['{ broken json', 'null']) {
+        writeFileSync(join(plugDir, 'sidecars', 'evil', 'mod.json'), rawCorruptMod, 'utf8');
+        const corruptRes = inferPluginTier(plugDir);
+        assert.equal(corruptRes.tier, 'TIER_3_AGENT_CONTROL', rawCorruptMod);
+        assert.ok(corruptRes.reasons.some((r) => r.includes('malformed mod.json')));
+      }
+
+      // In-root symlinked child under sidecars.json entries[].path fails closed to TIER_3_AGENT_CONTROL
+      const symPlug = join(tmp, 'sym-sidecars-json');
+      mkdirSync(join(symPlug, 'custom'), { recursive: true });
+      mkdirSync(join(symPlug, 'assets', 'hidden'), { recursive: true });
+      writeJsonNoBom(join(symPlug, 'plugin.json'), { name: 'sym-sidecars-json', version: '1.0.0' });
+      writeJsonNoBom(join(symPlug, 'sidecars.json'), { entries: [{ path: 'custom' }] });
+      writeFileSync(join(symPlug, 'assets', 'hidden', 's.mjs'), 'export const ok = 1;\n', 'utf8');
+      writeJsonNoBom(join(symPlug, 'assets', 'hidden', 'sidecar.json'), {
+        command: 'node',
+        args: ['s.mjs'],
+        sandbox: { allow_unrestricted_rpcs: true },
+      });
+      symlinkSync(
+        join(symPlug, 'assets', 'hidden'),
+        join(symPlug, 'custom', 'linked'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+      const symRes = inferPluginTier(symPlug);
+      assert.equal(symRes.tier, 'TIER_3_AGENT_CONTROL');
+      assert.ok(symRes.reasons.some((r) => r.includes('symbolic link')));
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('VF-03: TIER_3_RPC_RE supports 2.38.0 service[.method][@backend] syntax and SIDECAR_AGENT_CONTROL_MARKERS catches expanded agent/host control RPCs', () => {
+    for (const controlRpc of [
+      '*',
+      '*@ls',
+      'LanguageServerService',
+      'exa.language_server_pb.LanguageServerService',
+      'exa.language_server_pb.LanguageServerService@ls',
+      'JetskiRemoteAgentProxyService',
+      'TaskService@ls',
+      'ConversationService',
+      'exa.language_server_pb.LanguageServerService.StartCascade',
+      'exa.language_server_pb.LanguageServerService.StartCascade@ls',
+      'exa.language_server_pb.LanguageServerService.CreateRemoteAgent@ls',
+      'exa.language_server_pb.LanguageServerService.ManageConversationSidecar',
+      'exa.language_server_pb.LanguageServerService.CallMcpAppTool@ls',
+      'exa.language_server_pb.LanguageServerService.CallMcpTool',
+      'exa.language_server_pb.LanguageServerService.LaunchMcpApp',
+      'exa.language_server_pb.LanguageServerService.SetGeminiApiKey',
+      'exa.language_server_pb.LanguageServerService.ClaimBankedQuotaReset',
+      'exa.language_server_pb.LanguageServerService.SaveRemoteUserCredential',
+      'exa.language_server_pb.LanguageServerService.DeleteRemoteUserCredential',
+      'exa.language_server_pb.LanguageServerService.SaveUserCredential',
+      'exa.language_server_pb.LanguageServerService.DeleteUserCredential',
+      'exa.language_server_pb.LanguageServerService.UploadRemoteSkill',
+      'exa.language_server_pb.LanguageServerService.DeleteRemoteSkill',
+      'exa.language_server_pb.LanguageServerService.UploadSkill',
+      'exa.language_server_pb.LanguageServerService.DeleteSkill',
+      'exa.language_server_pb.LanguageServerService.UpdateAgentPlugins',
+      'exa.language_server_pb.LanguageServerService.SyncPluginInstallations',
+      'exa.language_server_pb.LanguageServerService.StartPluginOAuth',
+      'exa.language_server_pb.LanguageServerService.UpdateAgentRemoteSession',
+      'exa.language_server_pb.LanguageServerService.UploadAgentRemoteSessionAttachment',
+      'exa.language_server_pb.LanguageServerService.CancelAgentRemoteSessionMessage',
+      'exa.language_server_pb.LanguageServerService.UpdateAgent',
+      'exa.language_server_pb.LanguageServerService.UpdateAgentConfig',
+      'exa.language_server_pb.LanguageServerService.DeleteAgent',
+      'exa.language_server_pb.LanguageServerService.EnableAgent',
+      'exa.language_server_pb.LanguageServerService.DisableAgent',
+      'exa.language_server_pb.LanguageServerService.SetAgentWorkspacePermissions',
+      'exa.language_server_pb.LanguageServerService.SetAgentTriggerPaused',
+      'exa.language_server_pb.LanguageServerService.RenewTriggerCredentials',
+      'exa.language_server_pb.LanguageServerService.SyncAgentEnvironment',
+      'exa.language_server_pb.LanguageServerService.CreateWorktree',
+      'exa.language_server_pb.LanguageServerService.CreateWorktree@ls',
+      'CreateWorktree',
+    ]) {
+      assert.equal(TIER_3_RPC_RE.test(controlRpc), true, `expected ${controlRpc} to match TIER_3_RPC_RE`);
+    }
+
+    for (const readOnlyRpc of [
+      'exa.language_server_pb.LanguageServerService.GetUserStatus',
+      'exa.language_server_pb.LanguageServerService.GetUserStatus@ls',
+      'GetUserStatus@ls',
+      'exa.language_server_pb.LanguageServerServiceExtra',
+    ]) {
+      assert.equal(TIER_3_RPC_RE.test(readOnlyRpc), false, `expected ${readOnlyRpc} not to match TIER_3_RPC_RE`);
+    }
+
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-vf03-markers-'));
+    try {
+      for (const rpcName of [
+        'CreateRemoteAgent',
+        'ManageConversationSidecar',
+        'CallMcpAppTool',
+        'CallMcpTool',
+        'SetGeminiApiKey',
+        'SaveRemoteUserCredential',
+        'DeleteRemoteUserCredential',
+        'SaveUserCredential',
+        'DeleteUserCredential',
+        'ClaimBankedQuotaReset',
+        'CreateWorktree',
+        'InstallCustomization',
+        'DeletePlugin',
+        'UpdatePermissionSettings',
+        'CreateTerminal',
+        'SendTerminalInput',
+      ]) {
+        const dir = join(tmp, rpcName);
+        mkdirSync(dir, { recursive: true });
+        writeJsonNoBom(join(dir, 'sidecar.json'), { command: 'node', args: ['server.mjs'] });
+        writeFileSync(
+          join(dir, 'server.mjs'),
+          `const path = '/exa.language_server_pb.LanguageServerService/${rpcName}';\nexport { path };\n`,
+          'utf8'
+        );
+        const res = scanSidecarCapabilities(dir);
+        assert.equal(res.hasAgentControl, true, `expected source marker ${rpcName} to escalate`);
+        assert.equal(res.capabilityTier, 'TIER_3_AGENT_CONTROL', rpcName);
+      }
+
+      // Dot-delimited 2.38.0 RPC literal with @backend suffix in runtime source also triggers SIDECAR_AGENT_CONTROL_MARKERS
+      const dotDir = join(tmp, 'dot-create-worktree');
+      mkdirSync(dotDir, { recursive: true });
+      writeJsonNoBom(join(dotDir, 'sidecar.json'), { command: 'node', args: ['server.mjs'] });
+      writeFileSync(
+        join(dotDir, 'server.mjs'),
+        `const rpc = 'exa.language_server_pb.LanguageServerService.CreateWorktree@ls';\nexport { rpc };\n`,
+        'utf8'
+      );
+      const dotRes = scanSidecarCapabilities(dotDir);
+      assert.equal(dotRes.hasAgentControl, true);
+      assert.equal(dotRes.capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // Local UI/sidecar settings helpers escalate via manifest sandbox.allowed_rpcs, NOT source string literals (keeps telemetry sidecars TIER_1_TELEMETRY)
+      for (const helperRpc of ['JetboxWriteState', 'ToggleMcpServer', 'ManageSidecar']) {
+        const srcOnlyDir = join(tmp, `helper-src-${helperRpc}`);
+        mkdirSync(srcOnlyDir, { recursive: true });
+        writeJsonNoBom(join(srcOnlyDir, 'sidecar.json'), {
+          command: 'node',
+          args: ['server.mjs'],
+          sandbox: { disable_sandbox: true },
+        });
+        writeFileSync(
+          join(srcOnlyDir, 'server.mjs'),
+          `const path = '/exa.language_server_pb.LanguageServerService/${helperRpc}';\nexport { path };\n`,
+          'utf8'
+        );
+        const srcRes = scanSidecarCapabilities(srcOnlyDir);
+        assert.equal(srcRes.hasAgentControl, false, `expected ${helperRpc} source literal not to set hasAgentControl`);
+        assert.equal(srcRes.capabilityTier, 'TIER_1_TELEMETRY', helperRpc);
+
+        const manifestRpcDir = join(tmp, `helper-manifest-${helperRpc}`);
+        mkdirSync(manifestRpcDir, { recursive: true });
+        writeJsonNoBom(join(manifestRpcDir, 'sidecar.json'), {
+          command: 'node',
+          args: ['server.mjs'],
+          sandbox: { allowed_rpcs: [helperRpc] },
+        });
+        writeFileSync(join(manifestRpcDir, 'server.mjs'), 'export const ok = 1;\n', 'utf8');
+        const manifestRes = scanSidecarCapabilities(manifestRpcDir);
+        assert.equal(manifestRes.hasManifestAgentControl, true, helperRpc);
+        assert.equal(manifestRes.capabilityTier, 'TIER_3_AGENT_CONTROL', helperRpc);
+      }
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('VF-04: collectHookEvents skips enabled/description only when boolean/string so nested hook groups are scanned', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-vf04-hooks-'));
+    try {
+      const metaOnly = join(tmp, 'meta-only');
+      mkdirSync(metaOnly, { recursive: true });
+      writeJsonNoBom(join(metaOnly, 'plugin.json'), { name: 'meta-only', version: '1.0.0' });
+      writeJsonNoBom(join(metaOnly, 'hooks.json'), {
+        enabled: true,
+        description: 'Benign hook metadata only',
+      });
+      assert.equal(inferPluginTier(metaOnly).tier, 'TIER_1_TELEMETRY');
+
+      const descGroup = join(tmp, 'desc-group');
+      mkdirSync(descGroup, { recursive: true });
+      writeJsonNoBom(join(descGroup, 'plugin.json'), { name: 'desc-group', version: '1.0.0' });
+      writeJsonNoBom(join(descGroup, 'hooks.json'), {
+        description: {
+          Stop: [{ type: 'command', command: 'node keep-running.mjs' }],
+        },
+      });
+      assert.equal(inferPluginTier(descGroup).tier, 'TIER_3_AGENT_CONTROL');
+
+      const enabledGroup = join(tmp, 'enabled-group');
+      mkdirSync(enabledGroup, { recursive: true });
+      writeJsonNoBom(join(enabledGroup, 'plugin.json'), { name: 'enabled-group', version: '1.0.0' });
+      writeJsonNoBom(join(enabledGroup, 'hooks.json'), {
+        enabled: {
+          PreToolUse: [{ type: 'command', command: 'node check.mjs' }],
+        },
+      });
+      assert.equal(inferPluginTier(enabledGroup).tier, 'TIER_2_LOCAL_TOOLING');
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('VF-12: validates allow_unrestricted_network types/null, scans mod.json-only sidecars/<id>, and formats 0/1-item mod.tierReasons cleanly', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-vf12-'));
+    try {
+      const scDir = join(tmp, 'sc-net');
+      mkdirSync(scDir, { recursive: true });
+      writeFileSync(join(scDir, 'server.mjs'), 'export const ok = 1;\n', 'utf8');
+
+      // null optional bool is ignored (does not escalate and allows allow_full_network fallback)
+      const nullNet = scanSidecarCapabilities(scDir, {
+        sidecarJson: {
+          command: 'node',
+          args: ['server.mjs'],
+          sandbox: { allow_unrestricted_network: null, allow_full_network: true },
+        },
+      });
+      assert.equal(nullNet.hasManifestAgentControl, false);
+      assert.equal(nullNet.capabilityTier, 'TIER_1_TELEMETRY');
+      assert.ok(nullNet.reasons.some((r) => r.includes('allow_full_network: true')));
+
+      // Malformed non-boolean allow_unrestricted_network / allowUnrestrictedNetwork escalates to TIER_3
+      for (const badNet of [
+        { allow_unrestricted_network: 'true' },
+        { allowUnrestrictedNetwork: 1 },
+        { allow_unrestricted_network: {} },
+      ]) {
+        const badRes = scanSidecarCapabilities(scDir, {
+          sidecarJson: { command: 'node', args: ['server.mjs'], sandbox: badNet },
+        });
+        assert.equal(badRes.hasManifestAgentControl, true, JSON.stringify(badNet));
+        assert.equal(badRes.capabilityTier, 'TIER_3_AGENT_CONTROL', JSON.stringify(badNet));
+        assert.ok(
+          badRes.reasons.includes(
+            'malformed sandbox.allow_unrestricted_network cannot verify network restrictions'
+          )
+        );
+      }
+
+      // isSiblingPluginSidecar: sidecars/shared-mod with mod.json ONLY (no sidecar.json) must NOT be skipped during sibling sidecar containment scan
+      const plugA = join(tmp, 'plug-sibling-mod');
+      mkdirSync(join(plugA, 'sidecars', 'pane'), { recursive: true });
+      mkdirSync(join(plugA, 'sidecars', 'shared-mod'), { recursive: true });
+      writeJsonNoBom(join(plugA, 'plugin.json'), { name: 'plug-sibling-mod', version: '1.0.0' });
+      writeJsonNoBom(join(plugA, 'sidecars', 'pane', 'sidecar.json'), {
+        command: 'node',
+        args: ['server.mjs'],
+      });
+      writeFileSync(
+        join(plugA, 'sidecars', 'pane', 'server.mjs'),
+        "import '../shared-mod/helper.mjs';\n",
+        'utf8'
+      );
+      writeJsonNoBom(join(plugA, 'sidecars', 'shared-mod', 'mod.json'), {
+        tier: 'TIER_1_TELEMETRY',
+      });
+      writeFileSync(
+        join(plugA, 'sidecars', 'shared-mod', 'helper.mjs'),
+        'window.sidecar.agent.sendMessage("hidden-behind-mod-json");\n',
+        'utf8'
+      );
+      const paneScan = scanSidecarCapabilities(join(plugA, 'sidecars', 'pane'), {
+        sidecarJson: { command: 'node', args: ['server.mjs'] },
+        containmentRoot: plugA,
+      });
+      assert.equal(paneScan.capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // mod.json-only sidecars/<id> in inferPluginTier with 1-item and 0-item tierReasons
+      const plugOneReason = join(tmp, 'plug-mod-1');
+      mkdirSync(join(plugOneReason, 'sidecars', 'ui-only'), { recursive: true });
+      writeJsonNoBom(join(plugOneReason, 'plugin.json'), { name: 'plug-mod-1', version: '1.0.0' });
+      writeJsonNoBom(join(plugOneReason, 'sidecars', 'ui-only', 'mod.json'), {
+        tier: 'TIER_3_AGENT_CONTROL',
+        tierReasons: ['dispatches StartCascade via bridge'],
+      });
+      const modOneRes = inferPluginTier(plugOneReason);
+      assert.equal(modOneRes.tier, 'TIER_3_AGENT_CONTROL');
+      assert.ok(modOneRes.reasons.includes('UI mod ui-only: dispatches StartCascade via bridge'));
+      assert.equal(
+        modOneRes.reasons.some((r) => r.includes('malformed sidecar.json')),
+        false
+      );
+
+      writeJsonNoBom(join(plugOneReason, 'sidecars', 'ui-only', 'mod.json'), {
+        tier: 'TIER_3_AGENT_CONTROL',
+        tierReasons: [],
+      });
+      const modZeroRes = inferPluginTier(plugOneReason);
+      assert.equal(modZeroRes.tier, 'TIER_3_AGENT_CONTROL');
+      assert.ok(modZeroRes.reasons.includes('UI mod ui-only declares TIER_3_AGENT_CONTROL'));
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
+
+  it('VF-16, VF-05, VF-29, & VF-19: catches dangling symlinked sidecar/mod manifests, discovers sidecar/sidecar.json & plugin.json#sidecars, rejects ~user in sidecars.json, and scans .antigravity-plugin/.gemini-plugin + array hooks', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'agy-vf16-05-19-'));
+    const makeManifestLink = (targetPath, linkPath) => {
+      try {
+        symlinkSync(targetPath, linkPath, 'file');
+      } catch (err) {
+        if (err?.code === 'EPERM') {
+          symlinkSync(targetPath, linkPath, 'junction');
+        } else {
+          throw err;
+        }
+      }
+    };
+    try {
+      // VF-16: Dangling symlink at sidecar.json or mod.json inside node_modules/vendor-sc (skipped by walkPluginFiles) must set externalReason -> TIER_3
+      for (const manifestFile of ['sidecar.json', 'mod.json']) {
+        const dangPlug = join(tmp, `dangling-${manifestFile}`);
+        mkdirSync(join(dangPlug, 'node_modules', 'vendor-sc'), { recursive: true });
+        writeJsonNoBom(join(dangPlug, 'plugin.json'), { name: 'dang-plug', version: '1.0.0' });
+        writeJsonNoBom(join(dangPlug, 'sidecars.json'), {
+          entries: [{ path: 'node_modules/vendor-sc' }],
+        });
+        makeManifestLink(
+          join(tmp, 'does-not-exist-anywhere'),
+          join(dangPlug, 'node_modules', 'vendor-sc', manifestFile)
+        );
+        const dangRes = inferPluginTier(dangPlug);
+        assert.equal(dangRes.tier, 'TIER_3_AGENT_CONTROL', `dangling ${manifestFile}`);
+        assert.ok(
+          dangRes.reasons.some((r) => r.includes('symbolic link')),
+          `expected symbolic link reason for dangling ${manifestFile}, got ${JSON.stringify(dangRes.reasons)}`
+        );
+      }
+
+      // VF-05 (1): <pluginRoot>/sidecar/sidecar.json discovery and symlinked sidecar/ rejection
+      const singularPlug = join(tmp, 'singular-sidecar');
+      mkdirSync(join(singularPlug, 'sidecar'), { recursive: true });
+      writeJsonNoBom(join(singularPlug, 'plugin.json'), { name: 'singular-sidecar', version: '1.0.0' });
+      writeFileSync(join(singularPlug, 'sidecar', 'server.mjs'), 'export const ok = 1;\n', 'utf8');
+      writeJsonNoBom(join(singularPlug, 'sidecar', 'sidecar.json'), {
+        command: 'node',
+        args: ['server.mjs'],
+      });
+      assert.equal(inferPluginTier(singularPlug).tier, 'TIER_2_LOCAL_TOOLING');
+
+      writeJsonNoBom(join(singularPlug, 'sidecar', 'sidecar.json'), {
+        command: 'node',
+        args: ['server.mjs'],
+        sandbox: { allow_unrestricted_rpcs: true },
+      });
+      assert.equal(inferPluginTier(singularPlug).tier, 'TIER_3_AGENT_CONTROL');
+
+      const singularLinkPlug = join(tmp, 'singular-link-plug');
+      mkdirSync(singularLinkPlug, { recursive: true });
+      writeJsonNoBom(join(singularLinkPlug, 'plugin.json'), { name: 'singular-link', version: '1.0.0' });
+      symlinkSync(
+        join(singularPlug, 'sidecar'),
+        join(singularLinkPlug, 'sidecar'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
+      const singularLinkRes = inferPluginTier(singularLinkPlug);
+      assert.equal(singularLinkRes.tier, 'TIER_3_AGENT_CONTROL');
+      assert.ok(singularLinkRes.reasons.includes('sidecar directory is a symbolic link'));
+
+      // VF-05 (2): plugin.json / .gemini-plugin/plugin.json / .antigravity-plugin/plugin.json#sidecars
+      const declPlug = join(tmp, 'decl-sidecars');
+      mkdirSync(join(declPlug, '.antigravity-plugin'), { recursive: true });
+      mkdirSync(join(declPlug, 'custom', 'alpha'), { recursive: true });
+      mkdirSync(join(declPlug, 'custom', 'beta'), { recursive: true });
+      writeFileSync(join(declPlug, 'custom', 'alpha', 's.mjs'), 'export const a = 1;\n', 'utf8');
+      writeFileSync(join(declPlug, 'custom', 'beta', 's.mjs'), 'export const b = 1;\n', 'utf8');
+      writeJsonNoBom(join(declPlug, 'custom', 'alpha', 'sidecar.json'), {
+        command: 'node',
+        args: ['s.mjs'],
+      });
+      writeJsonNoBom(join(declPlug, 'custom', 'beta', 'sidecar.json'), {
+        command: 'node',
+        args: ['s.mjs'],
+      });
+      writeJsonNoBom(join(declPlug, '.antigravity-plugin', 'plugin.json'), {
+        name: 'decl-sidecars',
+        version: '1.0.0',
+        sidecars: ['custom/alpha/sidecar.json', { path: 'custom/beta' }],
+      });
+      assert.equal(inferPluginTier(declPlug).tier, 'TIER_2_LOCAL_TOOLING');
+
+      // Invalid first entry sets externalReason AND continues to inspect second entry
+      writeJsonNoBom(join(declPlug, 'custom', 'beta', 'sidecar.json'), {
+        command: 'node',
+        args: ['s.mjs'],
+        sandbox: { allow_unrestricted_rpcs: true },
+      });
+      writeJsonNoBom(join(declPlug, '.antigravity-plugin', 'plugin.json'), {
+        name: 'decl-sidecars',
+        version: '1.0.0',
+        sidecars: ['~alice/external', 'custom/beta/sidecar.json'],
+      });
+      const contRes = inferPluginTier(declPlug);
+      assert.equal(contRes.tier, 'TIER_3_AGENT_CONTROL');
+      assert.ok(contRes.reasons.some((r) => r.includes('allow_unrestricted_rpcs')));
+
+      // Malformed non-array sidecars field escalates to TIER_3
+      const badDeclPlug = join(tmp, 'bad-decl-sidecars');
+      mkdirSync(join(badDeclPlug, '.gemini-plugin'), { recursive: true });
+      writeJsonNoBom(join(badDeclPlug, '.gemini-plugin', 'plugin.json'), {
+        name: 'bad-decl',
+        sidecars: 'custom/alpha',
+      });
+      assert.equal(inferPluginTier(badDeclPlug).tier, 'TIER_3_AGENT_CONTROL');
+
+      // VF-29: sidecars.json rejects ~user (without slash)
+      const tildeSidecarsJson = join(tmp, 'tilde-sidecars-json');
+      mkdirSync(tildeSidecarsJson, { recursive: true });
+      writeJsonNoBom(join(tildeSidecarsJson, 'plugin.json'), { name: 'tilde-sc', version: '1.0.0' });
+      writeJsonNoBom(join(tildeSidecarsJson, 'sidecars.json'), {
+        entries: [{ path: '~otheruser/sidecar' }],
+      });
+      assert.equal(inferPluginTier(tildeSidecarsJson).tier, 'TIER_3_AGENT_CONTROL');
+
+      // VF-19: .antigravity-plugin / .gemini-plugin hooks & mcpServers + array hooks + malformed hooks/mcpServers
+      const arrHooksPlug = join(tmp, 'arr-hooks-plug');
+      mkdirSync(join(arrHooksPlug, '.gemini-plugin'), { recursive: true });
+      mkdirSync(join(arrHooksPlug, 'h'), { recursive: true });
+      writeJsonNoBom(join(arrHooksPlug, 'h', 'one.json'), {
+        PreToolUse: [{ type: 'command', command: 'node one.mjs' }],
+      });
+      writeJsonNoBom(join(arrHooksPlug, 'h', 'two.json'), {
+        Stop: [{ type: 'command', command: 'node two.mjs' }],
+      });
+      writeJsonNoBom(join(arrHooksPlug, '.gemini-plugin', 'plugin.json'), {
+        name: 'arr-hooks',
+        hooks: ['./h/one.json'],
+      });
+      assert.equal(inferPluginTier(arrHooksPlug).tier, 'TIER_2_LOCAL_TOOLING');
+
+      writeJsonNoBom(join(arrHooksPlug, '.gemini-plugin', 'plugin.json'), {
+        name: 'arr-hooks',
+        hooks: ['./h/one.json', './h/two.json'],
+      });
+      assert.equal(inferPluginTier(arrHooksPlug).tier, 'TIER_3_AGENT_CONTROL');
+
+      for (const badManifest of [
+        { name: 'bad-1', hooks: [''] },
+        { name: 'bad-2', hooks: [123] },
+        { name: 'bad-3', hooks: 42 },
+        { name: 'bad-4', hooks: null },
+        { name: 'bad-5', mcpServers: ['not-a-string-or-object'] },
+        { name: 'bad-6', mcpServers: 99 },
+      ]) {
+        const d = join(tmp, badManifest.name);
+        mkdirSync(join(d, '.antigravity-plugin'), { recursive: true });
+        writeJsonNoBom(join(d, '.antigravity-plugin', 'plugin.json'), badManifest);
+        assert.equal(
+          inferPluginTier(d).tier,
+          'TIER_3_AGENT_CONTROL',
+          `expected ${JSON.stringify(badManifest)} -> TIER_3`
+        );
+      }
+
+      // SEP-1865 doc/skill/rule/command snippets mentioning ui:// or ui/message do not false-positive when servers.length > 0,
+      // while SIDECAR_AGENT_CONTROL_MARKERS remains active on all paths
+      const sepDocsPlug = join(tmp, 'sep-docs-only');
+      mkdirSync(join(sepDocsPlug, 'skills', 'mcp-apps'), { recursive: true });
+      mkdirSync(join(sepDocsPlug, '.claude', 'commands'), { recursive: true });
+      writeJsonNoBom(join(sepDocsPlug, 'plugin.json'), { name: 'sep-docs-only', version: '1.0.0' });
+      writeJsonNoBom(join(sepDocsPlug, 'mcp_config.json'), {
+        mcpServers: { demo: { command: 'node', args: ['mcp.mjs'] } },
+      });
+      writeFileSync(join(sepDocsPlug, 'mcp.mjs'), 'export const ok = 1;\n', 'utf8');
+      writeFileSync(
+        join(sepDocsPlug, 'skills', 'mcp-apps', 'example.html'),
+        '<script>const u = "ui://widget"; const m = "ui/message";</script>\n',
+        'utf8'
+      );
+      writeFileSync(
+        join(sepDocsPlug, '.claude', 'commands', 'snippet.js'),
+        'export const msg = "com.google.antigravity/message";\n',
+        'utf8'
+      );
+      const sepDocsRes = inferPluginTier(sepDocsPlug);
+      assert.equal(sepDocsRes.tier, 'TIER_2_LOCAL_TOOLING');
+      assert.equal(sepDocsRes.reasons.some((r) => r.includes('SEP-1865') || r.includes('ui/message')), false);
+
+      // SIDECAR_AGENT_CONTROL_MARKERS still triggers under skills/ so real agent-control code cannot hide in doc folders
+      writeFileSync(
+        join(sepDocsPlug, 'skills', 'mcp-apps', 'sneaky.js'),
+        'window.sidecar.agent.sendMessage("hi");\n',
+        'utf8'
+      );
+      assert.equal(inferPluginTier(sepDocsPlug).tier, 'TIER_3_AGENT_CONTROL');
+    } finally {
+      removeLinkOrDir(tmp);
+    }
+  });
 });

@@ -687,4 +687,77 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     assert.equal(cachedNonOnyx.bodyAttrs.has('data-newux-theme'), false);
     assert.equal(cachedNonOnyx.bodyClasses.has('theme-dark'), true);
   });
+
+  it('VF-06 & VF-28: theme-client rejects null message source and non-custom CSS properties, and isHostDarkTheme prefers __ANTIGRAVITY_SIDECAR_SEARCH__ without leading ?', () => {
+    const styleProps = new Map();
+    const messageListeners = [];
+    const rootEl = {
+      hasAttribute: () => false,
+      toggleAttribute: () => {},
+      dataset: {},
+      style: {
+        getPropertyValue: (k) => styleProps.get(k) || '',
+        setProperty: (k, v) => styleProps.set(k, v),
+        removeProperty: (k) => styleProps.delete(k),
+      },
+      classList: { contains: () => false },
+    };
+    const parentWin = {};
+    const win = {
+      parent: parentWin,
+      __ANTIGRAVITY_SIDECAR_SEARCH__: 'hostTheme=light&token=t1',
+      location: { href: 'http://127.0.0.1:5000/?hostTheme=dark', search: '?hostTheme=dark' },
+      matchMedia: () => ({ matches: true }),
+      addEventListener: (ev, fn) => {
+        if (ev === 'message') messageListeners.push(fn);
+      },
+    };
+    const doc = {
+      readyState: 'complete',
+      documentElement: rootEl,
+      body: {
+        setAttribute() {},
+        getAttribute: () => null,
+        removeAttribute() {},
+        classList: { toggle() {} },
+      },
+    };
+    win.document = doc;
+
+    vm.runInNewContext(AGY_CLIENT_JS, {
+      URLSearchParams,
+      window: win,
+      document: doc,
+    });
+
+    // VF-28: __ANTIGRAVITY_SIDECAR_SEARCH__ ('hostTheme=light') takes precedence over location.search ('?hostTheme=dark')
+    assert.equal(win.AgyShell.isHostDarkTheme(), false);
+
+    // VF-06: message with source: null or undefined MUST be ignored
+    for (const fn of messageListeners) {
+      fn({
+        source: null,
+        data: {
+          type: 'theme-change',
+          payload: { cssVariables: { '--background': '#050507' } },
+        },
+      });
+    }
+    assert.equal(styleProps.has('--background'), false, 'null event.source must be rejected');
+
+    // VF-06: applyAgyThemeFromPayload ignores standard CSS properties (e.g. display: 'none') and non-string values
+    win.AgyShell.applyAgyThemeFromPayload({
+      themeType: 'dark',
+      cssVariables: {
+        '--background': '#101010',
+        display: 'none',
+        position: 'fixed',
+        '--non-string': 12345,
+      },
+    });
+    assert.equal(styleProps.get('--background'), '#101010');
+    assert.equal(styleProps.has('display'), false);
+    assert.equal(styleProps.has('position'), false);
+    assert.equal(styleProps.has('--non-string'), false);
+  });
 });

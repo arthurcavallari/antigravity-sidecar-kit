@@ -1211,4 +1211,302 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('2.38.0 preload & server parity: ANTIGRAVITY_SIDECAR_APP_DATA_DIR, __ANTIGRAVITY_SIDECAR_CONFIG__, retryable resolveProjectId, sidecarViewLink, setTabTitle, and empty projectId preservation', async () => {
+    const srvMod = await import('../lib/server.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'kit-238-preload-'));
+    try {
+      // 1. resolvePreloadJs prioritizes ANTIGRAVITY_SIDECAR_APP_DATA_DIR over ANTIGRAVITY_APP_DATA_DIR / ANTIGRAVITY_PATH
+      const sidecarAppData = join(dir, 'sidecar-appdata');
+      const legacyAgyPath = join(dir, 'legacy-path');
+      mkdirSync(join(sidecarAppData, 'lib', 'node_modules', 'sidecar_sdk'), { recursive: true });
+      mkdirSync(join(legacyAgyPath, 'lib', 'node_modules', 'sidecar_sdk'), { recursive: true });
+      writeFileSync(
+        join(sidecarAppData, 'lib', 'node_modules', 'sidecar_sdk', 'preload.js'),
+        '/* SIDECAR_APPDATA_238 */\n',
+        'utf8'
+      );
+      writeFileSync(
+        join(legacyAgyPath, 'lib', 'node_modules', 'sidecar_sdk', 'preload.js'),
+        '/* LEGACY_PATH */\n',
+        'utf8'
+      );
+      assert.match(
+        srvMod.resolvePreloadJs({
+          ANTIGRAVITY_SIDECAR_APP_DATA_DIR: sidecarAppData,
+          ANTIGRAVITY_PATH: legacyAgyPath,
+          USERPROFILE: dir,
+          HOME: dir,
+        }),
+        /SIDECAR_APPDATA_238/
+      );
+      // Relative ANTIGRAVITY_SIDECAR_APP_DATA_DIR must be rejected and never poison preloadCache across chdir
+      assert.match(
+        srvMod.resolvePreloadJs({
+          ANTIGRAVITY_SIDECAR_APP_DATA_DIR: '../relative-appdata',
+          ANTIGRAVITY_PATH: legacyAgyPath,
+          USERPROFILE: dir,
+          HOME: dir,
+        }),
+        /LEGACY_PATH/
+      );
+
+      // 2. FALLBACK_PRELOAD_JS honors __ANTIGRAVITY_SIDECAR_CONFIG__ (remoteHost skips eager fetch), retries resolveProjectId, ignores child-frame spoofing, and posts sidecarViewLink + setTabTitle
+      const posted = [];
+      const fetchCalls = [];
+      const cssVarsApplied = [];
+      let metaAttempt = 0;
+      let fallbackMsgListener = null;
+      const parentWin = { postMessage: (msg, origin) => posted.push({ msg, origin }) };
+      const win = {
+        __ANTIGRAVITY_SIDECAR_CONFIG__: {
+          token: 'cfg-tok-238',
+          conversationId: 'conv-boot-238',
+          remoteHost: true,
+        },
+        __ANTIGRAVITY_SIDECAR_SEARCH__: 'extra=1',
+        location: { search: '' },
+        parent: parentWin,
+        addEventListener(ev, fn) {
+          if (ev === 'message') fallbackMsgListener = fn;
+        },
+      };
+      const doc = {
+        documentElement: {
+          style: { setProperty: (k, v) => cssVarsApplied.push([k, v]) },
+        },
+      };
+      vm.runInNewContext(FALLBACK_PRELOAD_JS, {
+        window: win,
+        document: doc,
+        location: win.location,
+        URLSearchParams,
+        Headers,
+        Promise,
+        setTimeout,
+        fetch: async (url, opts) => {
+          const body = opts?.body ? JSON.parse(opts.body) : null;
+          fetchCalls.push({ url, token: opts?.headers?.get?.('X-Sidecar-Token'), body });
+          if (url === '/_sidecar/get-conversation-metadata') {
+            metaAttempt++;
+            if (metaAttempt === 1) return { ok: false, text: async () => 'transient error' };
+            return {
+              ok: true,
+              json: async () => ({ response: { conversationMetadata: { metadata: { projectId: 'proj-238' } } } }),
+            };
+          }
+          return { ok: true, json: async () => ({ sent: true }) };
+        },
+      });
+
+      // Child-frame messages must be ignored, and theme-change only applies --* custom properties from window.parent
+      fallbackMsgListener({
+        source: {},
+        data: { type: 'workspace-change', payload: { workspaceUris: ['file:///spoofed'] } },
+      });
+      fallbackMsgListener({
+        source: parentWin,
+        data: {
+          type: 'theme-change',
+          payload: { cssVariables: { '--background': '#111', display: 'none' } },
+        },
+      });
+      assert.deepEqual(Array.from(await win.sidecar.getWorkspaceUris()), []);
+      assert.deepEqual(cssVarsApplied, [['--background', '#111']]);
+
+      assert.equal(fetchCalls.length, 0, 'remoteHost: true skips eager metadata fetch at boot');
+      assert.equal(win.sidecar.conversationId, 'conv-boot-238');
+
+      // First sendMessage encounters transient metadata failure -> sends without projectId and resets cache
+      await win.sidecar.agent.sendMessage('first try');
+      assert.equal(fetchCalls[0].url, '/_sidecar/get-conversation-metadata');
+      assert.equal(fetchCalls[0].token, 'cfg-tok-238');
+      assert.deepEqual(fetchCalls[1].body, { conversationId: 'conv-boot-238', message: 'first try' });
+
+      // Second sendMessage retries metadata resolution and attaches resolved projectId
+      await win.sidecar.agent.sendMessage('second try');
+      assert.deepEqual(fetchCalls.at(-1).body, {
+        conversationId: 'conv-boot-238',
+        message: 'second try',
+        projectId: 'proj-238',
+      });
+
+      win.sidecar.ui.addArtifactComment({
+        uri: 'file:///doc.md',
+        comment: 'check line',
+        selection: { content: 'target line', startLine: 1, endLine: 1 },
+        pageTitle: 'Doc',
+        sidecarViewLink: 'sidecar://notes/doc',
+      });
+      win.sidecar.ui.setTabTitle('Active Review');
+      win.sidecar.ui.setTabTitle(null);
+      assert.deepEqual(JSON.parse(JSON.stringify(posted)), [
+        {
+          msg: {
+            type: 'add-artifact-comment',
+            payload: {
+              uri: 'file:///doc.md',
+              comment: 'check line',
+              selection: { content: 'target line', startLine: 1, endLine: 1 },
+              pageTitle: 'Doc',
+              sidecarViewLink: 'sidecar://notes/doc',
+            },
+          },
+          origin: '*',
+        },
+        { msg: { type: 'set-tab-title', payload: { title: 'Active Review' } }, origin: '*' },
+        { msg: { type: 'set-tab-title', payload: { title: null } }, origin: '*' },
+      ]);
+
+      // 3. StandaloneSidecarApp preserves config.projectId when 2.38.0 preload.js sends projectId: ""
+      const seenOpts = [];
+      const app = new srvMod.StandaloneSidecarApp({
+        uiToken: 't',
+        projectId: 'env-proj-keep',
+        agentApiFn: async (_args, opts) => {
+          seenOpts.push(opts);
+          return { ok: true };
+        },
+      });
+      await app.sendMessage('conv-1', 'hello', { projectId: '' });
+      await app.startConversation('hello', { projectId: '   ' });
+      assert.deepEqual(seenOpts.map((o) => o.projectId), ['env-proj-keep', 'env-proj-keep']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('VF-06, VF-10, VF-26, VF-27: FALLBACK_PRELOAD_JS rejects null source & editable/clipboard key chords, setupSidecarServer inherits app.uiToken, startConversation forwards --title, OPTIONS allows X-Sidecar-Background-Poll, and resolvePreloadJs validates USERPROFILE/HOME', async () => {
+    const srvMod = await import('../lib/server.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'kit-vf27-srv-'));
+    let app = null;
+    try {
+      // VF-26: resolvePreloadJs ignores relative USERPROFILE/HOME instead of reading relative cwd
+      const validHome = join(dir, 'valid-home');
+      mkdirSync(join(validHome, '.gemini', 'antigravity', 'lib', 'node_modules', 'sidecar_sdk'), { recursive: true });
+      writeFileSync(
+        join(validHome, '.gemini', 'antigravity', 'lib', 'node_modules', 'sidecar_sdk', 'preload.js'),
+        '/* VALID_HOME_PRELOAD */\n',
+        'utf8'
+      );
+      assert.match(
+        srvMod.resolvePreloadJs({
+          USERPROFILE: '../relative-bad-profile',
+          HOME: validHome,
+        }),
+        /VALID_HOME_PRELOAD/
+      );
+
+      // VF-06 & VF-27: FALLBACK_PRELOAD_JS rejects ev.source === null and blocks Ctrl+A/Z/Y, Ctrl+Shift+V, AltGraph, defaultPrevented, editable keys, and clears tracked keys on blur
+      const posted = [];
+      const winListeners = {};
+      const parentWin = { postMessage: (msg, origin) => posted.push({ msg, origin }) };
+      const win = {
+        location: { search: '?token=t1' },
+        parent: parentWin,
+        addEventListener(ev, fn) {
+          (winListeners[ev] = winListeners[ev] || []).push(fn);
+        },
+      };
+      const cssVars = [];
+      const doc = {
+        documentElement: {
+          style: { setProperty: (k, v) => cssVars.push([k, v]) },
+        },
+      };
+      vm.runInNewContext(FALLBACK_PRELOAD_JS, {
+        window: win,
+        document: doc,
+        location: win.location,
+        URLSearchParams,
+        Headers,
+        Promise,
+        setTimeout,
+        fetch: async () => ({ ok: true, json: async () => ({}) }),
+      });
+
+      // Null/undefined source MUST be rejected (VF-06)
+      for (const fn of winListeners.message || []) {
+        fn({ source: null, data: { type: 'theme-change', payload: { cssVariables: { '--x': '1' } } } });
+        fn({ source: undefined, data: { type: 'workspace-change', payload: { workspaceUris: ['file:///bad'] } } });
+      }
+      assert.deepEqual(cssVars, []);
+      assert.deepEqual(Array.from(await win.sidecar.getWorkspaceUris()), []);
+
+      const fireKey = (type, props) => {
+        for (const fn of winListeners[type] || []) fn({ type, ...props });
+      };
+      const inputTarget = { tagName: 'INPUT', type: 'text', disabled: false, readOnly: false };
+
+      // Ignored keydowns
+      fireKey('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, defaultPrevented: true });
+      fireKey('keydown', { key: 'AltGraph', code: 'AltRight', altKey: true });
+      fireKey('keydown', { key: 'e', code: 'KeyE', ctrlKey: true, altKey: true, getModifierState: (m) => m === 'AltGraph' });
+      fireKey('keydown', { key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true });
+      fireKey('keydown', { key: 'a', code: 'KeyA', ctrlKey: true, target: inputTarget });
+      fireKey('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true, target: inputTarget });
+      fireKey('keydown', { key: 'y', code: 'KeyY', ctrlKey: true, target: inputTarget });
+      fireKey('keydown', { key: 'x', code: 'KeyX', altKey: true, target: inputTarget });
+      assert.equal(posted.length, 0, 'blocked chords must not emit sidecar-key-event');
+
+      // Allowed global shortcut (Ctrl+B inside <input>) forwards, and window blur clears tracked keyup state
+      fireKey('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, target: inputTarget });
+      assert.equal(posted.length, 1);
+      assert.equal(posted[0].msg.payload.eventType, 'keydown');
+      for (const fn of winListeners.blur || []) fn();
+      fireKey('keyup', { key: 'b', code: 'KeyB', ctrlKey: false });
+      assert.equal(posted.length, 1, 'blur must clear tracked keys so stale keyup is not forwarded');
+
+      // VF-27 & VF-10: setupSidecarServer inherits app.uiToken into createAssetHandler, startConversation forwards --title, OPTIONS allows X-Sidecar-Background-Poll
+      writeFileSync(join(dir, 'index.html'), '<!doctype html><script src="/app.js"></script>', 'utf8');
+      const seenAgentCalls = [];
+      app = srvMod.createSidecarApp({
+        port: 0,
+        uiToken: 'inherited-app-tok',
+        projectId: 'proj-1',
+        agentApiFn: async (args, opts) => {
+          seenAgentCalls.push({ args, opts });
+          return { ok: true };
+        },
+      });
+      srvMod.setupSidecarServer(app, { uiDir: dir });
+      const server = await app.run();
+      const base = `http://127.0.0.1:${server.address().port}`;
+
+      const html = await (await fetch(`${base}/`)).text();
+      assert.match(html, /\/app\.js\?token=inherited-app-tok/, 'setupSidecarServer must pass app.uiToken to createAssetHandler');
+
+      const optRes = await fetch(`${base}/_sidecar/new-conversation`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'http://127.0.0.1:3000' },
+      });
+      assert.equal(optRes.status, 204);
+      assert.match(optRes.headers.get('access-control-allow-headers') || '', /X-Sidecar-Background-Poll/i);
+
+      const badTitleRes = await fetch(`${base}/_sidecar/new-conversation`, {
+        method: 'POST',
+        headers: { 'X-Sidecar-Token': 'inherited-app-tok', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'hi', title: '--evil-flag' }),
+      });
+      assert.equal(badTitleRes.status, 400);
+
+      const okTitleRes = await fetch(`${base}/_sidecar/new-conversation`, {
+        method: 'POST',
+        headers: { 'X-Sidecar-Token': 'inherited-app-tok', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'hello world', title: 'Review Thread', model: 'pro' }),
+      });
+      assert.equal(okTitleRes.status, 200);
+      assert.deepEqual(seenAgentCalls.at(-1).args, [
+        'new-conversation',
+        '--model',
+        'pro',
+        '--title',
+        'Review Thread',
+        'hello world',
+      ]);
+    } finally {
+      if (app) await app.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

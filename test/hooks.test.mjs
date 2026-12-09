@@ -231,14 +231,14 @@ test('writeHookResult waits for slow stream drain on >64 KB payloads before reso
   });
 
   await writeHookResult(
-    { additionalContext: largeContext },
+    { overwriteResult: largeContext },
     { stream: slowStream, platform: 'antigravity', hookEvent: 'PostToolUse' }
   );
 
   assert.equal(flushed, true);
   const written = Buffer.concat(chunks).toString('utf8');
   const parsed = JSON.parse(written);
-  assert.equal(parsed.additionalContext, largeContext);
+  assert.equal(parsed.overwriteResult, largeContext);
 
   // Empty no-opinion PreToolUse on Antigravity writes 0 bytes
   const noopStream = new PassThrough();
@@ -292,5 +292,221 @@ test('readHookEnvelope handles malformed JSON gracefully and createAtomicSession
   await assert.rejects(
     () => readHookEnvelope({ stream: Readable.from(['{malformed-json']), strict: true }),
     SyntaxError
+  );
+});
+
+test('2.38.0 formatHookResult emits PostToolUse overwriteResult (including empty string to blank tool output)', () => {
+  assert.deepEqual(
+    JSON.parse(
+      formatHookResult(
+        { overwriteResult: 'sanitized output' },
+        { platform: 'antigravity', hookEvent: 'PostToolUse' }
+      )
+    ),
+    { overwriteResult: 'sanitized output' }
+  );
+
+  // Empty string "" is explicitly documented in 2.38.0 hooks.md as blanking tool output
+  assert.deepEqual(
+    JSON.parse(
+      formatHookResult(
+        { overwriteResult: '' },
+        { platform: 'antigravity', hookEvent: 'PostToolUse' }
+      )
+    ),
+    { overwriteResult: '' }
+  );
+
+  // Claude PostToolUse maps overwriteResult onto hookSpecificOutput.updatedMCPToolOutput
+  assert.deepEqual(
+    JSON.parse(
+      formatHookResult(
+        { overwriteResult: 'mcp-replaced' },
+        { platform: 'claude', hookEvent: 'PostToolUse' }
+      )
+    ),
+    {
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        updatedMCPToolOutput: 'mcp-replaced',
+      },
+    }
+  );
+
+  // Antigravity PostToolUse strictly strips non-PostToolHookResult fields so protojson.Unmarshal (DiscardUnknown: false) never rejects
+  assert.deepEqual(
+    JSON.parse(
+      formatHookResult(
+        {
+          overwriteResult: 'clean',
+          additionalContext: 'audit',
+          decision: 'allow',
+          reason: 'ok',
+          systemMessage: 'sys',
+          updatedInput: { a: 1 },
+          envFileVars: { K: 'V' },
+        },
+        { platform: 'antigravity', hookEvent: 'PostToolUse' }
+      )
+    ),
+    { overwriteResult: 'clean' }
+  );
+  assert.equal(
+    formatHookResult(
+      { additionalContext: 'audit-only', systemMessage: 'sys' },
+      { platform: 'antigravity', hookEvent: 'PostToolUse' }
+    ),
+    '{}'
+  );
+
+  // Ignored on PreToolUse
+  assert.equal(
+    formatHookResult({ overwriteResult: 'ignored' }, { platform: 'antigravity', hookEvent: 'PreToolUse' }),
+    ''
+  );
+});
+
+test('VF-13 & VF-14: normalizeHookEnvelope detects all 2.38.0 Antigravity envelopes and formatHookResult isolates hooks.proto fields', () => {
+  // VF-13: camelCase hookEventName, result/error -> toolResponse, lastUserInput -> prompt
+  const postTool = normalizeHookEnvelope({
+    conversationId: 'conv-post-1',
+    hookEventName: 'PostToolUse',
+    toolCall: { name: 'read_file', args: { Path: '/a.txt' } },
+    result: 'file contents',
+    lastUserInput: 'audit this file',
+  });
+  assert.equal(postTool.platform, 'antigravity');
+  assert.equal(postTool.hookEvent, 'PostToolUse');
+  assert.equal(postTool.toolResponse, 'file contents');
+  assert.equal(postTool.prompt, 'audit this file');
+
+  const postToolErr = normalizeHookEnvelope({
+    executionNum: 2,
+    hookEventName: 'PostTool',
+    toolCall: { name: 'run_command', args: {} },
+    error: 'exit 1',
+  });
+  assert.equal(postToolErr.platform, 'antigravity');
+  assert.equal(postToolErr.hookEvent, 'PostToolUse');
+  assert.equal(postToolErr.toolResponse, 'exit 1');
+
+  // VF-13: SessionStart / Stop / PreInvocation envelopes without toolCall still detect platform === 'antigravity'
+  const sessStart = normalizeHookEnvelope({
+    conversationId: 'conv-sess-1',
+    hookEventName: 'SessionStart',
+    workspacePaths: ['/repo'],
+  });
+  assert.equal(sessStart.platform, 'antigravity');
+  assert.equal(sessStart.hookEvent, 'SessionStart');
+
+  const stopEnv = normalizeHookEnvelope({
+    terminationReason: 'END_TURN',
+    hookEventName: 'Stop',
+  });
+  assert.equal(stopEnv.platform, 'antigravity');
+  assert.equal(stopEnv.hookEvent, 'Stop');
+
+  // VF-14: Strict protojson field isolation per HookEvent on Antigravity (DiscardUnknown: false)
+  const sessOut = JSON.parse(
+    formatHookResult(
+      {
+        additionalContext: 'boot instructions',
+        decision: 'allow',
+        reason: 'ignored',
+        envFileVars: { FOO: 'bar' },
+      },
+      { platform: 'antigravity', hookEvent: 'SessionStart' }
+    )
+  );
+  assert.deepEqual(sessOut, {
+    injectSteps: [{ systemMessage: { systemMessage: 'boot instructions' } }],
+  });
+
+  const sessSysOut = JSON.parse(
+    formatHookResult(
+      { systemMessage: 'sys boot', updatedInput: { x: 1 } },
+      { platform: 'antigravity', hookEvent: 'SessionStart' }
+    )
+  );
+  assert.deepEqual(sessSysOut, {
+    injectSteps: [{ systemMessage: { systemMessage: 'sys boot' } }],
+  });
+
+  const invOut = JSON.parse(
+    formatHookResult(
+      {
+        injectSteps: [{ systemMessage: { systemMessage: 'custom step' } }],
+        terminationBehavior: 'TERMINATE_INVOCATION',
+        additionalContext: 'superseded by injectSteps',
+        decision: 'deny',
+      },
+      { platform: 'antigravity', hookEvent: 'PreInvocation' }
+    )
+  );
+  assert.deepEqual(invOut, {
+    injectSteps: [{ systemMessage: { systemMessage: 'custom step' } }],
+    terminationBehavior: 'TERMINATE_INVOCATION',
+  });
+
+  const postInvOut = JSON.parse(
+    formatHookResult(
+      { terminationBehavior: 'CONTINUE', envFileVars: { A: '1' } },
+      { platform: 'antigravity', hookEvent: 'PostInvocation' }
+    )
+  );
+  assert.deepEqual(postInvOut, { terminationBehavior: 'CONTINUE' });
+
+  const stopOut = JSON.parse(
+    formatHookResult(
+      {
+        decision: 'block',
+        reason: 'tests failed',
+        additionalContext: 'must be stripped',
+        systemMessage: 'must be stripped',
+      },
+      { platform: 'antigravity', hookEvent: 'Stop' }
+    )
+  );
+  assert.deepEqual(stopOut, { decision: 'block', reason: 'tests failed' });
+
+  const preToolOut = JSON.parse(
+    formatHookResult(
+      {
+        decision: 'allow',
+        reason: 'sanitized args',
+        updatedInput: { Path: '/safe.txt' },
+        permissionOverrides: [{ toolName: 'read_file', permission: 'ALLOW' }],
+        additionalContext: 'must be stripped',
+        systemMessage: 'must be stripped',
+        envFileVars: { K: 'V' },
+      },
+      { platform: 'antigravity', hookEvent: 'PreToolUse' }
+    )
+  );
+  assert.deepEqual(preToolOut, {
+    decision: 'allow',
+    reason: 'sanitized args',
+    overwrite: { Path: '/safe.txt' },
+    permissionOverrides: [{ toolName: 'read_file', permission: 'ALLOW' }],
+  });
+
+  // PreToolUse with only permissionOverrides is NOT treated as no-opinion
+  const permOnlyOut = JSON.parse(
+    formatHookResult(
+      { permissionOverrides: [{ toolName: 'run_command', permission: 'ASK' }] },
+      { platform: 'antigravity', hookEvent: 'PreToolUse' }
+    )
+  );
+  assert.deepEqual(permOnlyOut, {
+    permissionOverrides: [{ toolName: 'run_command', permission: 'ASK' }],
+  });
+
+  // PreToolUse with only Claude-only fields emits '' on Antigravity
+  assert.equal(
+    formatHookResult(
+      { additionalContext: 'claude-only', envFileVars: { A: '1' } },
+      { platform: 'antigravity', hookEvent: 'PreToolUse' }
+    ),
+    ''
   );
 });

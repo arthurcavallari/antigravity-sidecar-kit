@@ -243,11 +243,31 @@ describe('antigravity-sidecar-kit/ui components and Light-DOM Custom Elements (l
     textInput.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
     assert.equal(activeCycleId, 'c3');
 
-    // Forwarded message from child iframe cycles strip
-    const msgEv = new win.Event('message');
-    msgEv.data = { type: 'agy:shortcut-forwarded', dir: -1, repeat: false };
+    // Forwarded message without source, from win, or from non-iframe source is rejected (VF-06); child iframe source cycles strip
+    const untrustedNullEv = new win.Event('message');
+    untrustedNullEv.data = { type: 'agy:shortcut-forwarded', dir: -1, repeat: false };
+    win.dispatchEvent(untrustedNullEv);
+    assert.equal(activeCycleId, 'c3', 'message with null/missing source must be rejected');
+
+    const childIframe = doc.createElement('iframe');
+    const childSourceWin = {};
+    Object.defineProperty(childIframe, 'contentWindow', { value: childSourceWin, configurable: true });
+    doc.body.appendChild(childIframe);
+
+    const unknownSourceEv = Object.assign(new win.Event('message'), {
+      source: { unknown: true },
+      data: { type: 'agy:shortcut-forwarded', dir: -1, repeat: false },
+    });
+    win.dispatchEvent(unknownSourceEv);
+    assert.equal(activeCycleId, 'c3', 'message from source outside document iframes must be rejected');
+
+    const msgEv = Object.assign(new win.Event('message'), {
+      source: childSourceWin,
+      data: { type: 'agy:shortcut-forwarded', dir: -1, repeat: false },
+    });
     win.dispatchEvent(msgEv);
     assert.equal(activeCycleId, 'c2');
+    childIframe.remove();
 
     cleanupCycle();
     assert.equal(doc._hasLocalTabCycleHandler, false);
@@ -1152,5 +1172,60 @@ describe('antigravity-sidecar-kit/ui components and Light-DOM Custom Elements (l
     } finally {
       bareWin.AgyUI = ui;
     }
+  });
+
+  it('VF-42: <agy-tab-strip> highlights numeric id: 0 in overflow menu and binds overflow popover when tabs is empty and closedTabs is non-empty', () => {
+    const { doc } = createDomEnv();
+
+    // Case 1: numeric id: 0 active matching in overflow popover
+    const stripZero = doc.createElement('agy-tab-strip');
+    const overflowBtnZero = doc.createElement('button');
+    const popoverZero = doc.createElement('div');
+    doc.body.append(overflowBtnZero, popoverZero);
+    stripZero.options = { overflowBtn: overflowBtnZero, popoverEl: popoverZero };
+    stripZero.tabs = [
+      { id: 0, label: 'Zero Tab' },
+      { id: 1, label: 'One Tab' },
+    ];
+    doc.body.appendChild(stripZero);
+    Object.defineProperty(stripZero, 'scrollWidth', { value: 300, configurable: true });
+    Object.defineProperty(stripZero, 'clientWidth', { value: 120, configurable: true });
+    // Simulate DOM active class on id=0 pill without boolean tab.active on item object
+    stripZero.querySelector('[data-tab-id="0"]').classList.add('active');
+    overflowBtnZero.click();
+    const zeroOverflowItems = popoverZero.querySelectorAll('.agy-tab-overflow-item');
+    assert.equal(zeroOverflowItems.length, 2);
+    assert.equal(
+      zeroOverflowItems[0].classList.contains('active'),
+      true,
+      'numeric tab id: 0 must match DOM activeId "0" in overflow menu'
+    );
+
+    // Case 2: tabs = [] and closedTabs = [{ id: 'hidden-1', label: 'Hidden' }] binds overflow button & renders hidden tabs
+    const stripEmpty = doc.createElement('agy-tab-strip');
+    const overflowBtnEmpty = doc.createElement('button');
+    const popoverEmpty = doc.createElement('div');
+    doc.body.append(overflowBtnEmpty, popoverEmpty);
+    let reopenedId = null;
+    stripEmpty.options = {
+      overflowBtn: overflowBtnEmpty,
+      popoverEl: popoverEmpty,
+      emptyHint: 'No open tabs',
+      onReopenClosed: (id) => {
+        reopenedId = id;
+      },
+    };
+    stripEmpty.tabs = [];
+    stripEmpty.closedTabs = [{ id: 'hidden-1', label: 'Hidden Tab' }];
+    doc.body.appendChild(stripEmpty);
+
+    assert.equal(stripEmpty.querySelector('.agy-tab-drop-hint')?.textContent, 'No open tabs');
+    assert.equal(overflowBtnEmpty.classList.contains('hidden'), false);
+    assert.equal(overflowBtnEmpty.querySelector('.agy-tab-overflow-badge')?.textContent, '1');
+    overflowBtnEmpty.click();
+    const hiddenItems = popoverEmpty.querySelectorAll('.agy-tab-overflow-item');
+    assert.equal(hiddenItems.length, 1);
+    hiddenItems[0].click();
+    assert.equal(reopenedId, 'hidden-1');
   });
 });

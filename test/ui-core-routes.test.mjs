@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { AGY_CLIENT_JS, AGY_SHELL_CSS } from '../lib/shell.mjs';
@@ -497,7 +500,7 @@ describe('antigravity-sidecar-kit/ui core routes, modularity, leak guards, and t
     ]);
   });
 
-  it('validates subpaths in sanitizeSyncSubpath, bridges urlSync/history without echo loops, and forwards 2.34.0 newConversation & toggleAuxPane fields', () => {
+  it('validates subpaths in sanitizeSyncSubpath, bridges urlSync/history without echo loops, and forwards 2.34.0 newConversation & toggleAuxPane fields', async () => {
     const { window: domWin, document: domDoc } = parseHTML('<!DOCTYPE html><html><body></body></html>');
     const posted = [];
     domWin.parent = {
@@ -517,6 +520,7 @@ describe('antigravity-sidecar-kit/ui core routes, modularity, leak guards, and t
       URL,
       setTimeout,
       clearTimeout,
+      fetch: (...args) => domWin.fetch(...args),
     });
 
     const { sanitizeSyncSubpath, createUrlSyncBridge, newConversation, toggleAuxPane } = domWin.AgyShell;
@@ -673,9 +677,529 @@ describe('antigravity-sidecar-kit/ui core routes, modularity, leak guards, and t
     ]);
 
     let delegatedNewConv = 0;
-    domWin.sidecar = { ui: { newConversation: () => { delegatedNewConv++; } } };
+    let delegatedTitle = undefined;
+    let delegatedComment = null;
+    domWin.sidecar = {
+      ui: {
+        newConversation: () => { delegatedNewConv++; },
+        setTabTitle: (t) => { delegatedTitle = t; },
+        addArtifactComment: (c) => { delegatedComment = c; },
+      },
+    };
     assert.equal(newConversation(), true);
     assert.equal(delegatedNewConv, 1);
     assert.equal(posted.length, 2);
+
+    // 2.38.0 setTabTitle & sidecarViewLink delegation + fallback postMessage
+    assert.equal(domWin.AgyShell.setTabTitle('Custom View'), true);
+    assert.equal(delegatedTitle, 'Custom View');
+    assert.equal(domWin.AgyShell.setTabTitle(null), true);
+    assert.equal(delegatedTitle, null);
+    assert.equal(
+      domWin.AgyShell.addArtifactComment({
+        uri: 'file:///b.md',
+        comment: 'see pane',
+        selection: { content: 'pane text' },
+        sidecarViewLink: 'sidecar://pane/1',
+      }),
+      true
+    );
+    assert.equal(delegatedComment.sidecarViewLink, 'sidecar://pane/1');
+
+    delete domWin.sidecar;
+    posted.length = 0;
+    assert.equal(domWin.AgyShell.setTabTitle('Fallback Title'), true);
+    assert.equal(domWin.AgyShell.setTabTitle(undefined), true);
+    assert.equal(
+      domWin.AgyShell.addArtifactComment({
+        uri: 'file:///b.md',
+        comment: 'fallback',
+        selection: { content: 'fallback line' },
+        pageTitle: 'B',
+        sidecarViewLink: 'sidecar://pane/2',
+      }),
+      true
+    );
+    assert.deepEqual(JSON.parse(JSON.stringify(posted)), [
+      { msg: { type: 'set-tab-title', payload: { title: 'Fallback Title' } }, targetOrigin: '*' },
+      { msg: { type: 'set-tab-title', payload: { title: null } }, targetOrigin: '*' },
+      {
+        msg: {
+          type: 'add-artifact-comment',
+          payload: {
+            uri: 'file:///b.md',
+            comment: 'fallback',
+            selection: { content: 'fallback line' },
+            pageTitle: 'B',
+            sidecarViewLink: 'sidecar://pane/2',
+          },
+        },
+        targetOrigin: '*',
+      },
+    ]);
+
+    // 2.38.0 SafeContentFrame blob: bootstrap globals (__ANTIGRAVITY_SIDECAR_CONFIG__ & __ANTIGRAVITY_SIDECAR_SEARCH__)
+    delete domWin.__AGY_TOKEN__;
+    domWin.__ANTIGRAVITY_SIDECAR_CONFIG__ = {
+      token: 'blob-safe-tok-238',
+      conversationId: 'conv-blob-238',
+      remoteHost: true,
+    };
+    domWin.__ANTIGRAVITY_SIDECAR_SEARCH__ = '?workspace=file%3A%2F%2F%2Fws%2Fblob';
+    assert.equal(domWin.AgyShell.getUiToken(), 'blob-safe-tok-238');
+    let seenNotify = null;
+    domWin.fetch = async (url, init) => {
+      seenNotify = { url, headers: init.headers, body: JSON.parse(init.body) };
+      return { ok: true, json: async () => ({ ok: true }) };
+    };
+    await domWin.AgyShell.notifyAgent('ping from blob');
+    assert.equal(seenNotify.headers['X-Sidecar-Token'], 'blob-safe-tok-238');
+    assert.equal(seenNotify.body.conversationId, 'conv-blob-238');
+    assert.equal(seenNotify.body.workspace, 'file:///ws/blob');
+
+    // createUrlSyncBridge & subscribeStateSyncEvents inside blob: SafeContentFrame
+    const blobDoc = parseHTML('<!doctype html><html><body></body></html>');
+    const blobWin = blobDoc.window;
+    Object.defineProperty(blobWin, 'location', {
+      value: {
+        href: 'blob:https://abc.scf.usercontent.goog/550e8400-e29b-41d4-a716-446655440000',
+        origin: 'https://abc.scf.usercontent.goog',
+        protocol: 'blob:',
+        search: '',
+      },
+      configurable: true,
+    });
+    blobWin.__ANTIGRAVITY_SIDECAR_CONFIG__ = {
+      token: 'blob-sse-tok',
+      conversationId: 'conv-blob-sse',
+      remoteHost: false,
+    };
+    blobWin.__ANTIGRAVITY_SIDECAR_SEARCH__ = '?urlSync=1&initSubpath=extensions%2Fdiscover&host=hangar';
+    const seenSseUrls = [];
+    const seenCloseCalls = [];
+    blobWin.EventSource = class {
+      constructor(u) {
+        seenSseUrls.push(u);
+      }
+      close() {}
+    };
+    blobWin.fetch = async (u, init) => {
+      seenCloseCalls.push({ url: u, init });
+      return { ok: true, json: async () => ({}) };
+    };
+    const throwingStorageCtx = {
+      window: blobWin,
+      document: blobWin.document,
+      location: blobWin.location,
+      URL,
+      URLSearchParams,
+      EventSource: blobWin.EventSource,
+      fetch: blobWin.fetch,
+      setTimeout,
+      clearTimeout,
+    };
+    Object.defineProperty(throwingStorageCtx, 'sessionStorage', {
+      get() {
+        throw new Error('SecurityError: opaque sandboxed document');
+      },
+    });
+    vm.runInNewContext(AGY_CLIENT_JS, throwingStorageCtx);
+    Object.defineProperty(blobWin.document, 'readyState', { value: 'complete', configurable: true });
+    const blobBridge = blobWin.AgyShell.createUrlSyncBridge();
+    assert.equal(blobBridge.enabled, true);
+    assert.equal(blobBridge.getInitialSubpath(), 'extensions/discover');
+    const sub = blobWin.AgyShell.subscribeStateSyncEvents({
+      url: './api/events',
+      immediate: true,
+      pauseWhenHidden: false,
+      onStateEvent() {},
+    });
+    assert.equal(seenSseUrls.length, 1);
+    assert.match(seenSseUrls[0], /^\.\/api\/events\?.*token=blob-sse-tok/);
+    assert.match(seenSseUrls[0], /conversationId=conv-blob-sse/);
+    sub.close();
+    assert.equal(seenCloseCalls[0]?.url, './api/events/close');
+
+    // 2.38.0 SafeContentFrame PatchedES (readyState === 2): falls back to ?format=json polling without POST /close,
+    // and AgyUI.apiCall attaches X-Sidecar-Token from __ANTIGRAVITY_SIDECAR_CONFIG__
+    const { StateSync } = await import('../lib/state-sync.mjs');
+    const { resolveNodeLoaderArgs, buildDiagnosticPageHtml } = await import('../lib/launcher.mjs');
+    const pollTmp = mkdtempSync(join(tmpdir(), 'kit-238-poll-'));
+    try {
+      const sync = new StateSync(pollTmp, null, {
+        sidecarId: 'notes',
+        uiAuthToken: 'blob-sse-tok',
+        initialState: { items: ['polled-238'] },
+      });
+      const jsonOut = sync.handleEvents(
+        { format: 'json', token: 'blob-sse-tok' },
+        { query: { format: 'json', token: 'blob-sse-tok' }, headers: {} }
+      );
+      assert.deepEqual(jsonOut.state, { items: ['polled-238'] });
+
+      let closeHits = 0;
+      let polledState = null;
+      blobWin.EventSource = function PatchedES() {
+        return { readyState: 2, close() {}, addEventListener() {} };
+      };
+      blobWin.fetch = async (u, init) => {
+        if (String(u).includes('/close')) closeHits++;
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json; charset=utf-8' },
+          json: async () => ({ ...jsonOut, headersEcho: init?.headers }),
+        };
+      };
+      throwingStorageCtx.EventSource = blobWin.EventSource;
+      throwingStorageCtx.fetch = blobWin.fetch;
+      vm.runInNewContext(AGY_CLIENT_JS, throwingStorageCtx);
+      vm.runInNewContext(buildAgyUiJs('all'), throwingStorageCtx);
+
+      const subPatched = blobWin.AgyShell.subscribeStateSyncEvents({
+        url: './api/events',
+        immediate: true,
+        pauseWhenHidden: false,
+        onStateEvent: (st) => {
+          polledState = st;
+        },
+      });
+      await new Promise((r) => setTimeout(r, 25));
+      subPatched.close();
+      assert.equal(closeHits, 0);
+      assert.deepEqual(polledState, { items: ['polled-238'] });
+
+      const apiRes = await blobWin.AgyUI.apiCall('/api/ping', { ok: 1 });
+      assert.equal(apiRes.headersEcho?.['X-Sidecar-Token'], 'blob-sse-tok');
+
+      mkdirSync(join(pollTmp, 'lib', 'node_modules', 'sidecar_sdk'), { recursive: true });
+      writeFileSync(join(pollTmp, 'lib', 'node_modules', 'sidecar_sdk', 'register_loader.js'), '// loader\n');
+      const loaderArgs = resolveNodeLoaderArgs([], { env: { ANTIGRAVITY_SIDECAR_APP_DATA_DIR: pollTmp } });
+      assert.ok(loaderArgs.some((a) => a.includes('sidecar_sdk')));
+      assert.match(buildDiagnosticPageHtml('not-installed', { title: 'Notes' }), /__ANTIGRAVITY_SIDECAR_CONFIG__/);
+    } finally {
+      rmSync(pollTmp, { recursive: true, force: true });
+    }
+  });
+
+  it('VF-06, VF-10, VF-28: visibility watcher rejects null source, JSON polling sends X-Sidecar-Background-Poll, preserves #fragment, delivers mutated version:1 state + disconnect reset + 500 backoff, and AgyUI.apiCall falls back to tokenized <script> tags', async () => {
+    const { window: win } = parseHTML(
+      '<!doctype html><html><head><script src="/ui.js?token=script-tag-tok-28&v=1"></script></head><body></body></html>'
+    );
+    delete win.__ANTIGRAVITY_SIDECAR_CONFIG__;
+    delete win.__ANTIGRAVITY_SIDECAR_SEARCH__;
+    delete win.__AGY_TOKEN__;
+    delete win.AgyShell;
+    Object.defineProperty(win, 'location', {
+      value: {
+        href: 'blob:https://abc.scf.usercontent.goog/9999',
+        protocol: 'blob:',
+        search: '',
+      },
+      configurable: true,
+    });
+
+    try {
+      // VF-28: AgyUI.apiCall without AgyShell or bootstrap config discovers token from <script src="...?token=...">
+      const apiFetches = [];
+      win.fetch = async (u, init) => {
+        apiFetches.push({ url: u, init });
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      };
+      const standaloneUi = attachAgyUI(win);
+      await standaloneUi.apiCall('/api/ping', { hello: 1 });
+      assert.equal(apiFetches[0]?.init?.headers?.['X-Sidecar-Token'], 'script-tag-tok-28');
+
+      // Also test AgyUI.apiCall normalizing bare __ANTIGRAVITY_SIDECAR_SEARCH__ without leading '?'
+      delete win.__AGY_TOKEN__;
+      win.__ANTIGRAVITY_SIDECAR_SEARCH__ = 'token=bare-search-tok-28';
+      await standaloneUi.apiCall('/api/ping', { hello: 2 });
+      assert.equal(apiFetches[1]?.init?.headers?.['X-Sidecar-Token'], 'bare-search-tok-28');
+    } finally {
+      delete win.__ANTIGRAVITY_SIDECAR_CONFIG__;
+      delete win.__ANTIGRAVITY_SIDECAR_SEARCH__;
+      delete win.__AGY_TOKEN__;
+    }
+
+    // VF-06 & VF-10: subscribeStateSyncEvents in PatchedES polling mode
+    const winListeners = {};
+    const timers = new Map();
+    let nextId = 1;
+    const parentWin = {};
+    const pollWin = {
+      parent: parentWin,
+      document: {
+        readyState: 'complete',
+        hidden: false,
+        documentElement: { dataset: {}, style: {} },
+        addEventListener() {},
+        removeEventListener() {},
+      },
+      location: {
+        href: 'blob:https://abc.scf.usercontent.goog/8888',
+        protocol: 'blob:',
+        search: '',
+      },
+      __ANTIGRAVITY_SIDECAR_CONFIG__: { token: 'poll-tok-10', conversationId: 'conv-p10' },
+      EventSource: function PatchedES() {
+        return { readyState: 2, close() {}, addEventListener() {} };
+      },
+      addEventListener(ev, fn) {
+        (winListeners[ev] = winListeners[ev] || []).push(fn);
+      },
+      removeEventListener(ev, fn) {
+        winListeners[ev] = (winListeners[ev] || []).filter((f) => f !== fn);
+      },
+    };
+
+    const pollCalls = [];
+    let currentPayload = { ok: true, version: 1, state: { note: 'first-v1' } };
+    let nextStatus = 200;
+    pollWin.fetch = async (u, init) => {
+      pollCalls.push({ url: u, headers: init?.headers || {} });
+      if (nextStatus !== 200) {
+        return {
+          ok: false,
+          status: nextStatus,
+          headers: { get: () => 'application/json' },
+          json: async () => ({ error: 'fail' }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => currentPayload,
+      };
+    };
+
+    vm.runInNewContext(AGY_CLIENT_JS, {
+      window: pollWin,
+      document: pollWin.document,
+      location: pollWin.location,
+      EventSource: pollWin.EventSource,
+      fetch: pollWin.fetch,
+      URL,
+      URLSearchParams,
+      setTimeout(fn, ms) {
+        const id = nextId++;
+        timers.set(id, { fn, ms });
+        return id;
+      },
+      clearTimeout(id) {
+        timers.delete(id);
+      },
+    });
+
+    const flushMicrotasks = () => new Promise((r) => setImmediate(r));
+    const runNextTimer = async () => {
+      const firstEntry = timers.entries().next().value;
+      assert.ok(firstEntry, 'expected a scheduled poll timer');
+      const [id, { fn, ms }] = firstEntry;
+      timers.delete(id);
+      fn();
+      await flushMicrotasks();
+      return ms;
+    };
+
+    const states = [];
+    const sub = pollWin.AgyShell.subscribeStateSyncEvents({
+      url: './api/events#stream',
+      immediate: true,
+      pollIntervalMs: 1500,
+      onStateEvent: (st, ver) => states.push({ st, ver }),
+    });
+    try {
+      await flushMicrotasks();
+
+      // 1. Query inserted BEFORE #stream fragment and X-Sidecar-Background-Poll: 1 header sent
+      assert.equal(pollCalls.length, 1);
+      assert.match(pollCalls[0].url, /^\.\/api\/events\?[^#]*format=json[^#]*#stream$/);
+      assert.equal(pollCalls[0].headers['X-Sidecar-Background-Poll'], '1');
+      assert.deepEqual(JSON.parse(JSON.stringify(states)), [{ st: { note: 'first-v1' }, ver: 1 }]);
+
+      // VF-06: sidecar-visibility message with source: null MUST NOT hide the watcher
+      for (const fn of winListeners.message || []) {
+        fn({ source: null, data: { type: 'sidecar-visibility', payload: { visible: false } } });
+      }
+      assert.equal(sub.isVisible(), true, 'null source must not flip hostVisible to false');
+
+      // 2. Server restarts or evicts entry and reloads new disk state still at version: 1 -> delivered via lastPollJson check!
+      currentPayload = { ok: true, version: 1, state: { note: 'reloaded-v1-changed' } };
+      const normalDelay = await runNextTimer();
+      assert.equal(normalDelay, 1500);
+      assert.deepEqual(JSON.parse(JSON.stringify(states)), [
+        { st: { note: 'first-v1' }, ver: 1 },
+        { st: { note: 'reloaded-v1-changed' }, ver: 1 },
+      ]);
+
+      // 3. Hiding and re-showing calls disconnect(), resetting lastPollKey & lastPollJson so current state re-emits on wake
+      for (const fn of winListeners.message || []) {
+        fn({ source: parentWin, data: { type: 'sidecar-visibility', payload: { visible: false } } });
+      }
+      assert.equal(sub.isVisible(), false);
+      for (const fn of winListeners.message || []) {
+        fn({ source: parentWin, data: { type: 'sidecar-visibility', payload: { visible: true } } });
+      }
+      await flushMicrotasks();
+      assert.equal(states.length, 3, 'reconnect after disconnect() must re-emit current snapshot');
+
+      // 4. HTTP 500 applies exponential backoff (1000ms -> 2000ms) and resets to pollIntervalMs (1500ms) on recovery
+      nextStatus = 500;
+      await runNextTimer(); // triggers first 500 -> schedules 1000ms backoff
+      const firstBackoff = [...timers.values()][0]?.ms;
+      assert.equal(firstBackoff, 1000);
+      await runNextTimer(); // triggers second 500 -> schedules 2000ms backoff
+      const secondBackoff = [...timers.values()][0]?.ms;
+      assert.equal(secondBackoff, 2000);
+
+      nextStatus = 200;
+      await runNextTimer(); // succeeds -> schedules normal 1500ms interval
+      assert.equal([...timers.values()][0]?.ms, 1500);
+    } finally {
+      sub.close();
+    }
+  });
+
+  it('handles bare-VM contexts without setTimeout, missing EventSource, and synchronously throwing EventSource with permanent polling fallback', async () => {
+    const flushMicrotasks = () => new Promise((r) => setImmediate(r));
+
+    // 1. Bare VM without global/window setTimeout connects synchronously on boot and survives throwing EventSource without ReferenceError
+    let bareConstructCalls = 0;
+    let bareShouldThrow = true;
+    const bareListeners = new Map();
+    const bareParent = {};
+    const bareDoc = {
+      readyState: 'complete',
+      hidden: false,
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    const bareWin = {
+      parent: bareParent,
+      document: bareDoc,
+      location: { href: 'http://127.0.0.1:52000/?token=bare-tok', search: '?token=bare-tok' },
+      addEventListener(type, fn) {
+        if (!bareListeners.has(type)) bareListeners.set(type, new Set());
+        bareListeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        bareListeners.get(type)?.delete(fn);
+      },
+      EventSource: function BareES() {
+        bareConstructCalls++;
+        if (bareShouldThrow) throw new Error('SafeContentFrame blocked EventSource');
+        this.readyState = 1;
+        this.close = () => {};
+        this.addEventListener = () => {};
+      },
+    };
+    const bareCtx = vm.createContext({
+      window: bareWin,
+      document: bareDoc,
+      EventSource: bareWin.EventSource,
+      URL,
+      URLSearchParams,
+    });
+    vm.runInContext(AGY_CLIENT_JS, bareCtx);
+
+    const threwSub = bareWin.AgyShell.subscribeStateSyncEvents({ onStateEvent() {} });
+    assert.equal(bareConstructCalls, 1, 'bare VM without setTimeout must connect synchronously even without immediate: true');
+    for (const fn of [...(bareListeners.get('message') || [])]) {
+      fn({ source: bareParent, data: { type: 'sidecar-visibility', payload: { visible: false } } });
+      fn({ source: bareParent, data: { type: 'sidecar-visibility', payload: { visible: true } } });
+    }
+    assert.equal(
+      bareConstructCalls,
+      1,
+      'synchronously throwing EventSource must permanently switch to pollingMode and never re-invoke new EventSource on visibility toggle'
+    );
+    threwSub.close();
+
+    bareShouldThrow = false;
+    const okSub = bareWin.AgyShell.subscribeStateSyncEvents({ onStateEvent() {} });
+    assert.equal(bareConstructCalls, 2);
+    okSub.close();
+
+    // 2. Missing EventSource (typeof EventSource !== 'function') and throwing EventSource both poll ?format=json via doFetch
+    for (const mode of ['missing', 'throw']) {
+      const pollUrls = [];
+      const delivered = [];
+      let esCalls = 0;
+      const msgHandlers = new Set();
+      const pWin = {};
+      const timers = [];
+      const doc = { readyState: 'complete', hidden: false, addEventListener() {}, removeEventListener() {} };
+      const win = {
+        parent: pWin,
+        document: doc,
+        __ANTIGRAVITY_SIDECAR_CONFIG__: { token: 'poll-tok-238', conversationId: 'conv-poll-238' },
+        location: { href: 'blob:https://scf.usercontent.goog/1234', protocol: 'blob:', search: '' },
+        addEventListener(type, fn) {
+          if (type === 'message') msgHandlers.add(fn);
+        },
+        removeEventListener(type, fn) {
+          if (type === 'message') msgHandlers.delete(fn);
+        },
+        EventSource:
+          mode === 'missing'
+            ? undefined
+            : function ThrowingES() {
+                esCalls++;
+                throw new Error('EventSource constructor threw');
+              },
+        fetch: async (u) => {
+          pollUrls.push(String(u));
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => 'application/json' },
+            json: async () => ({ state: { mode, ok: true }, version: 1 }),
+          };
+        },
+      };
+      const ctx = vm.createContext({
+        window: win,
+        document: doc,
+        EventSource: win.EventSource,
+        fetch: win.fetch,
+        URL,
+        URLSearchParams,
+        setTimeout: (fn, ms) => {
+          const handle = {
+            id: timers.length + 1,
+            unrefCalled: false,
+            unref() {
+              this.unrefCalled = true;
+            },
+          };
+          timers.push({ fn, ms, handle });
+          return handle;
+        },
+        clearTimeout() {},
+      });
+      vm.runInContext(AGY_CLIENT_JS, ctx);
+      const subMode = win.AgyShell.subscribeStateSyncEvents({
+        url: './api/events',
+        immediate: true,
+        onStateEvent: (st, ver) => delivered.push({ st, ver }),
+      });
+      await flushMicrotasks();
+      assert.equal(pollUrls.length, 1, `expected JSON poll in mode=${mode}`);
+      assert.match(pollUrls[0], /format=json/);
+      assert.deepEqual(delivered, [{ st: { mode, ok: true }, ver: 1 }]);
+      assert.equal(timers[0]?.handle?.unrefCalled, true, 'background poll timer must unref Node Timeout handles so Linkedom tests exit cleanly');
+      if (mode === 'throw') {
+        assert.equal(esCalls, 1);
+        for (const fn of [...msgHandlers]) {
+          fn({ source: pWin, data: { type: 'sidecar-visibility', payload: { visible: false } } });
+          fn({ source: pWin, data: { type: 'sidecar-visibility', payload: { visible: true } } });
+        }
+        await flushMicrotasks();
+        assert.equal(esCalls, 1, 'must stay in pollingMode across visibility toggles');
+        assert.equal(pollUrls.length, 2, 'must resume JSON polling when visible again');
+      }
+      subMode.close();
+    }
   });
 });
