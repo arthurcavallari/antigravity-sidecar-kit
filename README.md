@@ -4,7 +4,7 @@
   <a href="https://www.npmjs.com/package/antigravity-sidecar-kit"><img src="https://img.shields.io/npm/v/antigravity-sidecar-kit?logo=npm&color=cb3837" alt="npm version" height="20"></a>
   <a href="https://arthurcavallari.github.io/antigravity-sidecar-kit/"><img src="https://img.shields.io/badge/Docs-Interactive%20Catalog-2F71E3?logo=readthedocs&logoColor=white" alt="Interactive Component & SDK Docs" height="20"></a>
   <a href="https://github.com/arthurcavallari/antigravity-sidecar-kit/actions/workflows/test.yml"><img src="https://github.com/arthurcavallari/antigravity-sidecar-kit/actions/workflows/test.yml/badge.svg" alt="Tests" height="20"></a>
-  <img src="https://img.shields.io/badge/Antigravity-2.0%E2%80%932.35.2-4285F4?logo=google&logoColor=white" alt="Antigravity 2.0–2.35.2" height="20">
+  <img src="https://img.shields.io/badge/Antigravity-2.0%E2%80%932.38.0-4285F4?logo=google&logoColor=white" alt="Antigravity 2.0–2.38.0" height="20">
   <img src="https://img.shields.io/node/v/antigravity-sidecar-kit?logo=nodedotjs&logoColor=white&color=339933" alt="Node.js version" height="20">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" height="20"></a>
   <a href="https://github.com/sponsors/arthurcavallari"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub" height="20"></a>
@@ -52,7 +52,7 @@ Standalone `npx` invocations outside an installed project use `npx antigravity-s
 - `init <name> [--archetype <sidecar-ui|sidecar-mcp|plugin|plugin-sidecar>] [--components <...>] [--entrypoint <aux_pane|sidebar|full_pane>] [-y]` — Scaffold interactively or headlessly.
 - `lint [--fix] [--json] [--strict] [--dir <dir>]` — Validate `sidecar.json`, `plugin.json`, `mcp_config.json`, `hooks.json`, skills, and rules.
 - `build-plugin [--dir <dir>] [--out <out-dir>] [--no-tar] [--no-agy-validate] [--json]` — Bundle `dist/plugin/<name>`, validate strictly, and emit `.tgz` + `.sha256`.
-- `pack-smoke [--dir <dir>] [--json]` — Offline tarball smoke verification in an isolated temp `HOME`.
+- `pack-smoke [--dir <dir>] [--no-agy-validate] [--json]` — Offline tarball smoke verification in an isolated temp `HOME`.
 - `registry-entry [--dir <dir>] [--sha256 <hex>] [--write <registry.json>] [--pr] [--json]` — Infer Hangar capability tier, upsert `registry.json`, or open a PR via `gh`.
 
 ---
@@ -103,7 +103,7 @@ Served via `setupSidecarServer()` (`/shell.css`, `/shell.js`, `/ui.css`, `/ui.js
 | `antigravity-sidecar-kit/state-sync` | [`/sdk/state-sync/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/state-sync/) | SSE `StateSync`, per-conversation state, `POST /mcp`, and `startStdioMcpBridge()` |
 | `antigravity-sidecar-kit/rpc` | [`/sdk/rpc/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/rpc/) | Connect RPC client (`callLsRpc()`, `createLsRpcCache()`), `runtime.json` credential cache, process restarter |
 | `antigravity-sidecar-kit/theme` | [`/sdk/theme/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/theme/) | `resolveHostTheme()`, `BUILT_IN_THEMES`, `readHostContrast()`, and `@layer agy-host` CSS proxy |
-| `antigravity-sidecar-kit/shell` | [`/sdk/shell/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/shell/) | `AGY_SHELL_CSS`, `AGY_CLIENT_JS`, and all 22 `window.AgyShell` browser APIs (`createUrlSyncBridge()`, `downloadFile()`) |
+| `antigravity-sidecar-kit/shell` | [`/sdk/shell/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/shell/) | `AGY_SHELL_CSS`, `AGY_CLIENT_JS`, and all 23 `window.AgyShell` browser APIs (`createUrlSyncBridge()`, `setTabTitle()`, `downloadFile()`) |
 | `antigravity-sidecar-kit/ui` | [`/sdk/ui/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/ui/) | Modular `AgyUI` CSS/JS builder (`buildAgyUiCss()`, `buildAgyUiJs()`) and `linkedom` `attachAgyUI()` helper |
 | `antigravity-sidecar-kit/config` | [`/sdk/config/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/config/) | OS-aware `~/.gemini/config` paths, BOM-safe JSON I/O, and atomic `updateAgySidecarConfig()` |
 | `antigravity-sidecar-kit/setup` | [`/sdk/setup/`](https://arthurcavallari.github.io/antigravity-sidecar-kit/sdk/setup/) | `runSidecarSetup()` (`--link`, `--copy`, `--uninstall`), NTFS junctions, and `bundleSidecarKit()` |

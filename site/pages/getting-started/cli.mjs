@@ -42,7 +42,7 @@ export default {
 npx antigravity-sidecar-kit lint [--fix] [--json] [--strict] [--dir <dir>] [dir]
 npx antigravity-sidecar-kit build-plugin [--dir <dir>] [--out <dir>] \\
   [--no-tar] [--no-agy-validate] [--json] [dir]
-npx antigravity-sidecar-kit pack-smoke [--dir <dir>] [--json] [dir]
+npx antigravity-sidecar-kit pack-smoke [--dir <dir>] [--no-agy-validate] [--json] [dir]
 npx antigravity-sidecar-kit registry-entry [--dir <dir>] [--sha256 <64-hex>] \\
   [--write <registry.json>] [--pr] [--hangar-repo <owner/repo>] [--json] [dir]`,
             },
@@ -90,7 +90,7 @@ npx agy-kit registry-entry --json`,
         ],
         [
           'pack-smoke',
-          '--dir, --json, [dir]',
+          '--dir, --no-agy-validate, --json, [dir]',
           '0 / 1',
           'Packs npm and/or plugin `.tgz` archives into an isolated temp directory with a sandboxed `HOME`, verifying bin shims, excluded dev folders (`test/`, `dist/`), `setup.mjs`, SHA-256 digests, and strict lint without touching `~/.gemini`.',
         ],
