@@ -1339,8 +1339,8 @@ describe('Task 6: registry-entry & Hangar tier inference', () => {
       'packages/create-antigravity-sidecar/README.md',
     ]) {
       const md = readFileSync(join(KIT_ROOT, rel), 'utf8');
-      assert.match(md, /2\.0%E2%80%932\.35\.2/, `${rel} badge URL must target 2.35.2`);
-      assert.match(md, /Antigravity 2\.0–2\.35\.2/, `${rel} badge alt must target 2.35.2`);
+      assert.match(md, /2\.0%E2%80%932\.38\.0/, `${rel} badge URL must target 2.38.0`);
+      assert.match(md, /Antigravity 2\.0–2\.38\.0/, `${rel} badge alt must target 2.38.0`);
     }
 
     const tmp = mkdtempSync(join(tmpdir(), 'agy-tier-2352-'));
