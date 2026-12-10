@@ -23,6 +23,7 @@ export default {
       'resolvePreloadJs',
       'FALLBACK_PRELOAD_JS',
       'FallbackResponse',
+      'createSseStreamGuard',
     ],
   },
   sections: [
@@ -78,8 +79,9 @@ console.log(\`http://127.0.0.1:\${app.port}/\`);`,
         ['enforceSidecarToken', 'enforceSidecarToken(rawCtx?, expectedToken?) -> boolean', 'Returns false when `Origin` fails `isLoopbackOrigin` (`corsOrigins` is not consulted here). Returns true when `expectedToken` (default `ANTIGRAVITY_SIDECAR_UI_TOKEN`) is empty. Otherwise compares `X-Sidecar-Token` or `?token=` with `expectedToken` in constant time. With no argument it reads the current request context; use it inside `page()` handlers, which are not token-checked.'],
         ['getCurrentRequestContext', 'getCurrentRequestContext() -> object | null', 'Returns the active `AsyncLocalStorage` HTTP request context inside `app.page()` / `app.api()` handlers.'],
         ['resolvePreloadJs', 'resolvePreloadJs(env = process.env, { platform? }?) -> string', 'Returns the contents of `sidecar_sdk`\'s `preload.js`, found through `ANTIGRAVITY_SIDECAR_APP_DATA_DIR`, `import.meta.resolve(\'sidecar_sdk\')`, `ANTIGRAVITY_APP_DATA_DIR`, `ANTIGRAVITY_PATH`, `ANTIGRAVITY_EXECUTABLE_DATA_DIR` or `<USERPROFILE|HOME>/.gemini/antigravity/lib/node_modules`. Returns `FALLBACK_PRELOAD_JS` if none exists. Results are cached per `env` (capped at 64 entries).'],
-        ['FALLBACK_PRELOAD_JS', 'string', 'Standalone `/preload.js` bridge providing `window.sidecar` (including Antigravity 2.38+ `ui.setTabTitle`, `ui.newConversation`, `ui.addArtifactComment` `sidecarViewLink`, and `auth.requestCredentialRefresh`), `__ANTIGRAVITY_SIDECAR_CONFIG__` / `#t=` bootstrap, `theme-change`, `workspace-change`, and modifier `keydown`/`blur` forwarding.'],
+        ['FALLBACK_PRELOAD_JS', 'string', 'Standalone `/preload.js` bridge providing `window.sidecar` (including Antigravity 2.39+ `ui.closeConversation`, `ui.replaceArtifactComment`, `ui.onArtifactCommentRemoved`, `{ id, fallbackConversationId }` on `ui.addArtifactComment`, `host-keybindings-change` `preventDefault()`, `ui.setTabTitle`, `ui.newConversation`, and `auth.requestCredentialRefresh`), `__ANTIGRAVITY_SIDECAR_CONFIG__` / `#t=` bootstrap, `theme-change`, `workspace-change`, and modifier `keydown`/`blur` forwarding.'],
         ['FallbackResponse', 'class FallbackResponse', 'Lightweight `{ body, contentType, status, headers }` response carrier used when `sidecar_sdk` is absent.'],
+        ['createSseStreamGuard', 'createSseStreamGuard({ maxClients? = 4, heartbeatMs? = 15000 }?) -> SseStreamGuard', 'Returns `{ register(res, { clientId?, onClose? }?), closeClient(clientId), closeAll(), size() }`. Caps active SSE streams below Chromium\'s 6-connection HTTP/1.1 pool per `plugin://` authority with `clientId` replacement, FIFO eviction, and `: ping` keepalive comments.'],
       ],
     },
     {

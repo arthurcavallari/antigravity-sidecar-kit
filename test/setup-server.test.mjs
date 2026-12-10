@@ -1509,4 +1509,154 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('2.39.0 FALLBACK_PRELOAD_JS, createSseStreamGuard, onBeforeLink, and normalizeHookEnvelope invocationNum parity', async () => {
+    const srvMod = await import('../lib/server.mjs');
+    const setupMod = await import('../lib/setup.mjs');
+    const hooksMod = await import('../lib/hooks.mjs');
+
+    // 1. normalizeHookEnvelope exposes invocationNum, initialNumSteps, and continuationActive
+    const env0 = hooksMod.normalizeHookEnvelope({
+      hookEventName: 'PreInvocation',
+      conversationId: 'conv-239',
+      invocationNum: 0,
+      initialNumSteps: 12,
+      continuationActive: true,
+    });
+    assert.equal(env0.invocationNum, 0);
+    assert.equal(env0.initialNumSteps, 12);
+    assert.equal(env0.continuationActive, true);
+
+    // 2. FALLBACK_PRELOAD_JS: host-keybindings-change preventDefault, Alt+F1 & Ctrl+Shift+A/Y in inputs, and 2.39.0 ui methods
+    const posted = [];
+    const winListeners = new Map();
+    const parentWin = { postMessage: (msg) => posted.push(msg) };
+    const win = {
+      parent: parentWin,
+      location: { search: '?token=tok-239&conversationId=conv-239' },
+      addEventListener(type, fn) {
+        const arr = winListeners.get(type) || [];
+        arr.push(fn);
+        winListeners.set(type, arr);
+      },
+    };
+    vm.runInNewContext(srvMod.FALLBACK_PRELOAD_JS, {
+      window: win,
+      document: { documentElement: { style: { setProperty() {} } } },
+      location: win.location,
+      URLSearchParams,
+      Headers,
+      Promise,
+      setTimeout,
+    });
+
+    const dispatchMsg = (ev) => (winListeners.get('message') || []).forEach((fn) => fn(ev));
+    const dispatchKey = (ev) => (winListeners.get('keydown') || []).forEach((fn) => fn(ev));
+
+    dispatchMsg({
+      source: parentWin,
+      data: {
+        type: 'host-keybindings-change',
+        payload: { keybindings: [{ key: 'f', ctrl: true, shift: false, alt: false, meta: false }] },
+      },
+    });
+
+    let prevented = false;
+    dispatchKey({
+      type: 'keydown',
+      key: 'f',
+      code: 'KeyF',
+      ctrlKey: true,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      preventDefault() {
+        prevented = true;
+      },
+      target: { tagName: 'DIV' },
+    });
+    assert.equal(prevented, true, 'matched synced host keybinding must synchronously preventDefault');
+
+    // Inside editable INPUT: Alt+a (length 1) is ignored, Alt+F1 and Ctrl+Shift+A are forwarded
+    const editInput = { tagName: 'INPUT', type: 'text', disabled: false, readOnly: false };
+    const beforeLen = posted.length;
+    dispatchKey({ type: 'keydown', key: 'a', code: 'KeyA', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, target: editInput });
+    assert.equal(posted.length, beforeLen, 'Alt + single printable char in input must stay local');
+    dispatchKey({ type: 'keydown', key: 'F1', code: 'F1', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, target: editInput });
+    dispatchKey({ type: 'keydown', key: 'A', code: 'KeyA', altKey: false, ctrlKey: true, metaKey: false, shiftKey: true, target: editInput });
+    assert.equal(posted.length, beforeLen + 2, 'Alt+F1 and Ctrl+Shift+A in input must forward');
+
+    const removedIds = [];
+    const unsub = win.sidecar.ui.onArtifactCommentRemoved((id) => removedIds.push(id));
+    dispatchMsg({ source: parentWin, data: { type: 'artifact-comment-removed', payload: { id: 'c-1' } } });
+    unsub();
+    dispatchMsg({ source: parentWin, data: { type: 'artifact-comment-removed', payload: { id: 'c-2' } } });
+    assert.deepEqual(removedIds, ['c-1']);
+
+    win.sidecar.ui.closeConversation();
+    win.sidecar.ui.addArtifactComment({ id: 'c-1', uri: 'u', comment: 'hi', fallbackConversationId: 'fb-1' });
+    win.sidecar.ui.replaceArtifactComment({ id: 'c-1', uri: 'u', comment: 'hi2' });
+    assert.deepEqual(JSON.parse(JSON.stringify(posted.slice(-3))), [
+      { type: 'close-conversation' },
+      { type: 'add-artifact-comment', payload: { id: 'c-1', uri: 'u', comment: 'hi', fallbackConversationId: 'fb-1' } },
+      { type: 'replace-artifact-comment', payload: { id: 'c-1', uri: 'u', comment: 'hi2' } },
+    ]);
+
+    // 3. createSseStreamGuard caps streams at maxClients with FIFO eviction & clientId replacement
+    const guard = srvMod.createSseStreamGuard({ maxClients: 2, heartbeatMs: 0 });
+    const makeRes = () => {
+      const chunks = [];
+      return {
+        chunks,
+        writableEnded: false,
+        destroyed: false,
+        write(c) { chunks.push(c); },
+        end() { this.writableEnded = true; },
+        once() {},
+      };
+    };
+    const r1 = makeRes();
+    const r2 = makeRes();
+    const r3 = makeRes();
+    guard.register(r1, { clientId: 'tab-a' });
+    guard.register(r2, { clientId: 'tab-b' });
+    assert.equal(guard.size(), 2);
+    guard.register(r3, { clientId: 'tab-c' });
+    assert.equal(guard.size(), 2);
+    assert.equal(r1.writableEnded, true, 'oldest SSE stream must be evicted when maxClients is reached');
+    assert.ok(r1.chunks.some((c) => c.includes('sse_lease_expired')));
+    guard.closeAll();
+    assert.equal(guard.size(), 0);
+
+    // 4. runSidecarSetup invokes onBeforeLink between resolvePermanentLinkSource and createSidecarLink
+    const tmp = mkdtempSync(join(tmpdir(), 'kit-onbeforelink-'));
+    try {
+      const repo = join(tmp, 'repo');
+      const sidecarsDir = join(tmp, 'sidecars');
+      const cfgPath = join(tmp, 'config.json');
+      mkdirSync(repo, { recursive: true });
+      writeFileSync(join(repo, 'sidecar.json'), JSON.stringify({ command: 'node', args: ['server.mjs'] }));
+      writeFileSync(join(repo, 'server.mjs'), '');
+      let seenBeforeLink = null;
+      await setupMod.runSidecarSetup({
+        sidecarId: 'demo-hook',
+        repoRoot: repo,
+        args: ['--skip-tests'],
+        globalSidecarsDir: sidecarsDir,
+        configJsonPath: cfgPath,
+        packagesDir: join(tmp, 'pkgs'),
+        restartDelayMs: 0,
+        onBeforeLink: ({ targetSourceDir, installMode }) => {
+          seenBeforeLink = { targetSourceDir, installMode, linkedYet: existsSync(join(sidecarsDir, 'demo-hook')) };
+        },
+      });
+      assert.deepEqual(seenBeforeLink, {
+        targetSourceDir: realpathSync(repo),
+        installMode: 'link',
+        linkedYet: false,
+      });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

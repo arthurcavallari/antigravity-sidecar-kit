@@ -1323,5 +1323,60 @@ describe('manifest-validator', () => {
         JSON.stringify(sb01)
       );
     });
+
+    it('2.39.0 SidecarConfig.watch_files & SidecarUIView.show_in_toolbar: validates relative paths, booleans, snake/camel duplicates, and SIDECAR-CLI-SKEW-01 advisory', () => {
+      const ok = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        watch_files: ['config/default.json', 'server.mjs'],
+        ui_config: {
+          views: [
+            {
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+              path: '/',
+              show_in_toolbar: true,
+            },
+          ],
+        },
+      });
+      assert.equal(ok.valid, true, JSON.stringify(ok.errors));
+      assert.equal(ok.warnings.filter((w) => w.ruleId === 'SIDECAR-DRIFT-04').length, 0);
+      const skewWarns = ok.warnings.filter((w) => w.ruleId === 'SIDECAR-CLI-SKEW-01');
+      assert.equal(skewWarns.length, 2);
+      assert.ok(skewWarns.every((w) => w.advisory === true));
+
+      for (const badWatch of [['../outside.json'], ['/abs/path.json'], ['C:\\abs\\path.json'], [''], [123]]) {
+        const res = validateSidecarJson({ command: 'node', watch_files: badWatch });
+        assert.equal(res.valid, false, JSON.stringify(badWatch));
+        assert.ok(res.errors.some((e) => e.ruleId === 'SIDECAR-DRIFT-04'));
+      }
+
+      const dupWatch = validateSidecarJson({
+        command: 'node',
+        watch_files: ['a.json'],
+        watchFiles: ['b.json'],
+      });
+      assert.equal(dupWatch.valid, false);
+
+      const badToolbar = validateSidecarJson({
+        command: 'node',
+        ui_config: { views: [{ entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE', show_in_toolbar: 'yes' }] },
+      });
+      assert.equal(badToolbar.valid, false);
+
+      const dupToolbar = validateSidecarJson({
+        command: 'node',
+        ui_config: {
+          views: [
+            {
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+              show_in_toolbar: true,
+              showInToolbar: false,
+            },
+          ],
+        },
+      });
+      assert.equal(dupToolbar.valid, false);
+    });
   });
 });
