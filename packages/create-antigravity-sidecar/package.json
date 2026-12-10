@@ -30,7 +30,7 @@
     "create-antigravity-sidecar": "bin/cli.mjs"
   },
   "dependencies": {
-    "antigravity-sidecar-kit": "^1.11.2"
+    "antigravity-sidecar-kit": "^1.12.0"
   },
   "keywords": [
     "create",
