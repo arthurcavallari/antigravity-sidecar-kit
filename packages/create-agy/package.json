@@ -1,6 +1,6 @@
 {
   "name": "create-agy",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "npm create agy: scaffold a Google Antigravity sidecar or native plugin across all 4 archetypes (thin wrapper around antigravity-sidecar-kit).",
   "license": "MIT",
