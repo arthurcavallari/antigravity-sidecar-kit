@@ -6,6 +6,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
+import { normalizeHookEnvelope } from '../lib/hooks.mjs';
 import { ARCHETYPES } from '../lib/scaffolder.mjs';
 import { AGY_CLIENT_JS, AGY_SHELL_CSS } from '../lib/shell.mjs';
 import { BUILT_IN_THEMES } from '../lib/theme.mjs';
@@ -150,7 +151,7 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
       assert.doesNotMatch(src, /import\.meta\.url\)\.pathname/, `Windows-unsafe URL.pathname in ${pageFile}`);
     }
 
-    // Ground every `.agy-*` CSS class and `fn()` call in README.md against real CSS & exports
+    // Ground every `.agy-*` CSS class, `fn()` call, AgyShell API count, and badge parity across READMEs
     const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
     const combinedCss = `${AGY_SHELL_CSS}\n${AGY_UI_CSS}`;
     for (const m of readme.matchAll(/`(\.agy-[a-z0-9-]+)`/g)) {
@@ -158,6 +159,28 @@ describe('Task 7: Full-surface drift gate, demo mounters, link/anchor integrity,
     }
     for (const m of readme.matchAll(/`([A-Za-z][A-Za-z0-9_]*)\([^`]*\)`/g)) {
       assert.ok(allExportedSymbols.has(m[1]), `README.md references non-existent function ${m[1]}()`);
+    }
+    const agyShellCount = Object.keys(win.AgyShell).length;
+    const shellCountMatch = readme.match(/all (\d+) `window\.AgyShell` browser APIs/);
+    assert.ok(shellCountMatch, 'README.md must state the window.AgyShell browser API count');
+    assert.equal(
+      Number(shellCountMatch[1]),
+      agyShellCount,
+      `README.md window.AgyShell count (${shellCountMatch[1]}) drifted from runtime (${agyShellCount})`
+    );
+    const badgeVersions = new Set();
+    for (const rel of ['README.md', 'packages/create-agy/README.md', 'packages/create-antigravity-sidecar/README.md']) {
+      const md = readFileSync(join(ROOT, rel), 'utf8');
+      const urlVer = md.match(/Antigravity-2\.0%E2%80%93(\d+\.\d+\.\d+)/)?.[1];
+      const altVer = md.match(/alt="Antigravity 2\.0–(\d+\.\d+\.\d+)"/)?.[1];
+      assert.ok(urlVer && altVer, `${rel} must declare an Antigravity 2.0–<ver> badge URL and alt`);
+      assert.equal(urlVer, altVer, `${rel} badge URL (${urlVer}) and alt (${altVer}) must match`);
+      badgeVersions.add(urlVer);
+    }
+    assert.equal(badgeVersions.size, 1, `Antigravity badge versions drifted across READMEs: ${[...badgeVersions].join(', ')}`);
+    const hooksHtml = readFileSync(join(outDir, 'sdk/hooks/index.html'), 'utf8');
+    for (const field of Object.keys(normalizeHookEnvelope({}))) {
+      assert.match(hooksHtml, new RegExp(`\\b${field}\\b`), `/sdk/hooks/ must document HookEnvelope.${field}`);
     }
   });
 

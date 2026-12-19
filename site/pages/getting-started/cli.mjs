@@ -80,7 +80,7 @@ npx agy-kit registry-entry --json`,
           'lint',
           '--fix, --json, --strict, --dir <dir>',
           '0 / 1',
-          'Validates `sidecar.json`, `hub-manifest.json`, `plugin.json`, `mcp_config.json`, `hooks.json`, `skills/*/SKILL.md`, `rules/`, and `~/.gemini` path containment. `--fix` rewrites fixable manifest/frontmatter issues in place.',
+          'Validates `sidecar.json`, `hub-manifest.json`, `plugin.json`, `mcp_config.json`, `hooks.json`, `themes/*.json` (JSONC), `skills/*/SKILL.md`, `rules/`, and `~/.gemini` path containment. `--fix` rewrites fixable manifest/frontmatter issues in place.',
         ],
         [
           'build-plugin',
