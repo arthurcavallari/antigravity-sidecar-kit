@@ -13,6 +13,7 @@ import {
   fetchHostStylesheet,
   parseCssColor,
   readHostFontSize,
+  readHostPluginThemeCache,
   readHostThemePreset,
   resolveHostTheme,
 } from '../lib/theme.mjs';
@@ -759,5 +760,153 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     assert.equal(styleProps.has('display'), false);
     assert.equal(styleProps.has('position'), false);
     assert.equal(styleProps.has('--non-string'), false);
+  });
+
+  it('2.41.3 plugin themes: applies all 13 extra seeds, strong contrast overrides, pluginThemeDark/Light, presetCache.v1, and card onyx offsets', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'kit-theme-241-'));
+    try {
+      const storagePath = join(tmp, 'app_storage.json');
+      writeJsonNoBom(storagePath, {
+        'jetski.pluginThemePresetCache.v1': JSON.stringify({
+          dark: {
+            name: 'Forest Cache',
+            colors: {
+              link: '#38bdf8',
+              success: '#22c55e',
+              warning: '#f59e0b',
+              error: '#ef4444',
+              sidebar: '#0a1410',
+              sidebarStrong: '#060c09',
+              card: '#102018',
+              cardStrong: '#142a1f',
+              homeGlow: '#10b98133',
+              border: '#ffffff14',
+              borderStrong: '#ffffff24',
+              cardBorder: '#10b98122',
+              cardBorderStrong: '#10b98144',
+              ignoredBogus: 'not-hex',
+            },
+          },
+        }),
+      });
+
+      const cache = readHostPluginThemeCache(storagePath);
+      assert.equal(cache.dark.name, 'Forest Cache');
+      assert.equal(cache.dark.colors.cardStrong, '#142a1f');
+      assert.equal('ignoredBogus' in cache.dark.colors, false);
+
+      const darkNormal = resolveHostTheme(
+        { themeMode: 'dark', contrast: 1, pluginThemeDark: 'Forest Cache' },
+        storagePath
+      );
+      assert.equal(darkNormal.theme, 'Forest Cache');
+      assert.equal(darkNormal.cssVariables['--link'], '#38bdf8');
+      assert.equal(darkNormal.cssVariables['--success'], '#22c55e');
+      assert.equal(darkNormal.cssVariables['--warning'], '#f59e0b');
+      assert.equal(darkNormal.cssVariables['--error'], '#ef4444');
+      assert.equal(darkNormal.cssVariables['--sidebar'], '#0a1410');
+      assert.equal(darkNormal.cssVariables['--shell'], '#0a1410');
+      assert.equal(darkNormal.cssVariables['--card'], '#102018');
+      assert.equal(darkNormal.cssVariables['--glass'], '#102018');
+      assert.equal(darkNormal.cssVariables['--agy-card'], '#102018');
+      assert.equal(darkNormal.cssVariables['--home-glow'], '#10b98133');
+      assert.equal(darkNormal.cssVariables['--border'], '#ffffff14');
+      assert.equal(darkNormal.cssVariables['--card-border'], '#10b98122');
+      assert.equal(darkNormal.cssVariables['--glass-border'], '#10b98122');
+      assert.equal(darkNormal.cssVariables['--onyx-frame'], '#102018');
+      assert.equal(darkNormal.cssVariables['--onyx-raised'], 'color-mix(in srgb, #ffffff 0.8%, #102018)');
+      assert.equal(darkNormal.cssVariables['--onyx-selected'], 'color-mix(in srgb, #ffffff 4.8%, #102018)');
+      assert.equal(darkNormal.cssVariables['--onyx-key'], 'color-mix(in srgb, #ffffff 6.6%, #102018)');
+
+      const darkStrong = resolveHostTheme(
+        { themeMode: 'dark', contrast: 2, pluginThemeDark: 'Forest Cache' },
+        storagePath
+      );
+      assert.equal(darkStrong.cssVariables['--sidebar'], '#060c09');
+      assert.equal(darkStrong.cssVariables['--card'], '#142a1f');
+      assert.equal(darkStrong.cssVariables['--border'], '#ffffff24');
+      assert.equal(darkStrong.cssVariables['--card-border'], '#10b98144');
+      assert.equal(darkStrong.cssVariables['--onyx-raised'], 'color-mix(in srgb, #ffffff 0.4%, #142a1f)');
+      assert.equal(darkStrong.cssVariables['--onyx-key'], 'color-mix(in srgb, #ffffff 6.4%, #142a1f)');
+
+      const lightPlugin = resolveHostTheme({
+        themeMode: 'light',
+        pluginThemeLight: 'Paper Mint',
+        themes: [
+          {
+            id: 'paper-mint',
+            label: 'Paper Mint',
+            mode: 'light',
+            seeds: {
+              background: '#f6faf7',
+              foreground: '#102018',
+              primary: '#059669',
+              card: '#ffffff',
+              border: '#00000014',
+            },
+          },
+        ],
+      });
+      assert.equal(lightPlugin.theme, 'Paper Mint');
+      assert.equal(lightPlugin.cssVariables['--onyx-frame'], '#ffffff');
+      assert.equal(lightPlugin.cssVariables['--onyx-raised'], '#ffffff');
+      assert.equal(lightPlugin.cssVariables['--onyx-key'], '#ffffff');
+      assert.equal(lightPlugin.cssVariables['--border'], '#00000014');
+
+      // H-1: real jetbox_state.proto CustomThemeSeeds object for pluginThemeDark + cleared {} fallback + built-in/prototype/3-hex guards
+      const protoStoragePath = join(tmp, 'app_storage_proto.json');
+      writeJsonNoBom(protoStoragePath, {
+        'theme-preset-dark': 'Dracula',
+        'jetski.pluginThemePresetCache.v1': JSON.stringify({
+          dark: {
+            name: 'Emerald Forest',
+            colors: { card: '#123', border: '#0f04', link: '#38bdf8' },
+          },
+          light: {
+            name: '__proto__',
+            colors: { card: '#ffffff' },
+          },
+        }),
+      });
+      const protoCache = readHostPluginThemeCache(protoStoragePath);
+      assert.equal(protoCache.dark.colors.card, '#112233', '#rgb must expand to #rrggbb');
+      assert.equal(protoCache.dark.colors.border, '#00ff0044', '#rgba must expand to #rrggbbaa');
+      assert.equal(protoCache.light, undefined, 'Object.prototype names must be ignored');
+
+      const activeProtoTheme = resolveHostTheme(
+        {
+          themeMode: 'dark',
+          pluginThemeDark: { preset: 'Emerald Forest', background: '#0b1410', primary: '#10b981' },
+        },
+        protoStoragePath
+      );
+      assert.equal(activeProtoTheme.theme, 'Emerald Forest');
+      assert.equal(activeProtoTheme.cssVariables['--background'], '#0b1410');
+      assert.equal(activeProtoTheme.cssVariables['--primary'], '#10b981');
+      assert.equal(activeProtoTheme.cssVariables['--card'], '#112233');
+      assert.equal(activeProtoTheme.cssVariables['--link'], '#38bdf8');
+
+      // Cleared pluginThemeDark: {} (written by pushRegularThemeUpdate) must fall through to app_storage.json
+      const clearedProtoTheme = resolveHostTheme(
+        { themeMode: 'dark', pluginThemeDark: {} },
+        protoStoragePath
+      );
+      assert.equal(clearedProtoTheme.theme, 'Dracula');
+      assert.equal(clearedProtoTheme.cssVariables['--background'], BUILT_IN_THEMES.dark.Dracula.background);
+
+      // Stale plugin cache entry sharing a built-in preset name must not override built-in/Onyx tokens
+      const spoofCachePath = join(tmp, 'app_storage_spoof.json');
+      writeJsonNoBom(spoofCachePath, {
+        'theme-preset-dark': 'Default Dark',
+        'jetski.pluginThemePresetCache.v1': JSON.stringify({
+          dark: { name: 'Default Dark', colors: { card: '#ff00ff', link: '#ff00ff' } },
+        }),
+      });
+      const protectedOnyx = resolveHostTheme({ themeMode: 'dark' }, spoofCachePath);
+      assert.equal(protectedOnyx.theme, 'Default Dark');
+      assert.notEqual(protectedOnyx.cssVariables['--card'], '#ff00ff');
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

@@ -895,4 +895,143 @@ describe('antigravity-sidecar-kit/rpc client, credential cache, and process rest
     assert.deepEqual([a, b, warm], ['ok', 'ok', 'warm']);
     assert.equal(peak, 1, 'cold trajectory hydrations must never overlap');
   });
+
+  it('2.41.3 revoked sidecar CSRF token: rotates fallbackQueue on HTTP 401 / unauthenticated in callLsRpc and callLsStreamRpc', async () => {
+    const rpcMod = await import('../lib/rpc.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'kit-rpc-revoked-'));
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const [name, port, tok, offset] of [
+        ['disabled-sidecar', 54001, 'revoked-tok', 20],
+        ['active-sidecar', 54002, 'valid-tok', 10],
+      ]) {
+        const d = join(dir, name, 'data');
+        mkdirSync(d, { recursive: true });
+        const p = join(d, 'runtime.json');
+        writeFileSync(p, JSON.stringify({ pid: process.pid, lsAddress: `127.0.0.1:${port}`, csrfToken: tok }), 'utf8');
+        utimesSync(p, nowSec + offset, nowSec + offset);
+      }
+
+      const env = { ANTIGRAVITY_AGENT: '1' };
+      const unaryTokens = [];
+      const unaryRes = await rpcMod.callLsRpc('GetAllSidecars', {}, {
+        sidecarDataRoot: dir,
+        env,
+        killFn: () => true,
+        fetchFn: async (_url, init) => {
+          const tok = init.headers['x-codeium-csrf-token'];
+          unaryTokens.push(tok);
+          if (tok === 'revoked-tok') {
+            return { ok: false, status: 401, text: async () => JSON.stringify({ code: 'unauthenticated', message: 'invalid CSRF token' }) };
+          }
+          return { ok: true, status: 200, text: async () => JSON.stringify({ sidecars: [{ sidecarId: 'active' }] }) };
+        },
+      });
+      assert.deepEqual(unaryTokens, ['revoked-tok', 'valid-tok']);
+      assert.deepEqual(unaryRes.sidecars, [{ sidecarId: 'active' }]);
+
+      const streamTokens = [];
+      const okFrame = rpcMod.encodeConnectFrame({ ok: true });
+      const endFrame = rpcMod.encodeConnectFrame({}, 0x02);
+      const errEndFrame = rpcMod.encodeConnectFrame({ error: { code: 'unauthenticated', message: 'invalid CSRF token' } }, 0x02);
+      const streamRes = await rpcMod.callLsStreamRpc('JetboxSubscribeToSummaries', {}, {
+        sidecarDataRoot: dir,
+        env,
+        killFn: () => true,
+        fetchFn: async (_url, init) => {
+          const tok = init.headers['x-codeium-csrf-token'];
+          streamTokens.push(tok);
+          if (tok === 'revoked-tok') {
+            return { ok: true, status: 200, arrayBuffer: async () => errEndFrame };
+          }
+          return { ok: true, status: 200, arrayBuffer: async () => Buffer.concat([okFrame, endFrame]) };
+        },
+      });
+      assert.deepEqual(streamTokens, ['revoked-tok', 'valid-tok']);
+      assert.deepEqual(streamRes, [{ ok: true }]);
+
+      // H-3: pinned ANTIGRAVITY_LS_ADDRESS in agentEnv must stay on same LS (no cross-LS bleed to newer window),
+      // must not amplify TimeoutError across fallbackQueue, and must not loop back to revoked token on permission_denied.
+      const dirPinned = mkdtempSync(join(tmpdir(), 'kit-rpc-pinned-'));
+      try {
+        for (const [name, port, tok, offset] of [
+          ['lsA-disabled', 54101, 'revoked-A', 30],
+          ['lsB-foreign-newer', 54202, 'foreign-B', 50],
+          ['lsA-sibling', 54101, 'sibling-A', 10],
+        ]) {
+          const d = join(dirPinned, name, 'data');
+          mkdirSync(d, { recursive: true });
+          const p = join(d, 'runtime.json');
+          writeFileSync(p, JSON.stringify({ pid: process.pid, lsAddress: `127.0.0.1:${port}`, csrfToken: tok }), 'utf8');
+          utimesSync(p, nowSec + offset, nowSec + offset);
+        }
+        const pinnedEnv = {
+          ANTIGRAVITY_AGENT: '1',
+          ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:54101',
+          ANTIGRAVITY_CSRF_TOKEN: 'gw-A',
+        };
+        const hitUrls = [];
+        await rpcMod.callLsRpc('GetAllSidecars', {}, {
+          sidecarDataRoot: dirPinned,
+          env: pinnedEnv,
+          killFn: () => true,
+          fetchFn: async (url, init) => {
+            hitUrls.push(`${url}#${init.headers['x-codeium-csrf-token']}`);
+            if (init.headers['x-codeium-csrf-token'] === 'revoked-A') {
+              return { ok: false, status: 401, text: async () => JSON.stringify({ code: 'unauthenticated', message: 'invalid CSRF token' }) };
+            }
+            return { ok: true, status: 200, text: async () => JSON.stringify({ sidecars: [] }) };
+          },
+        });
+        assert.deepEqual(hitUrls, [
+          'http://127.0.0.1:54101/exa.language_server_pb.LanguageServerService/GetAllSidecars#revoked-A',
+          'http://127.0.0.1:54101/exa.language_server_pb.LanguageServerService/GetAllSidecars#sibling-A',
+        ]);
+
+        // TimeoutError must not amplify across fallbackQueue
+        let timeoutCalls = 0;
+        await assert.rejects(
+          () =>
+            rpcMod.callLsRpc('GetAllSidecars', {}, {
+              sidecarDataRoot: dirPinned,
+              env: pinnedEnv,
+              killFn: () => true,
+              fetchFn: async () => {
+                timeoutCalls++;
+                const err = new Error('The operation was aborted due to timeout');
+                err.name = 'TimeoutError';
+                throw err;
+              },
+            }),
+          /timeout/i
+        );
+        assert.equal(timeoutCalls, 1, 'TimeoutError must not retry fallbackQueue');
+
+        // Exhausted sidecar tokens falling through to gateway permission_denied must surface permission_denied (not re-hit revoked-A)
+        const exhaustedHits = [];
+        await assert.rejects(
+          () =>
+            rpcMod.callLsRpc('CreateTerminal', {}, {
+              sidecarDataRoot: dirPinned,
+              env: pinnedEnv,
+              killFn: () => true,
+              fetchFn: async (_url, init) => {
+                const tok = init.headers['x-codeium-csrf-token'];
+                exhaustedHits.push(tok);
+                if (tok === 'gw-A') {
+                  return { ok: false, status: 403, text: async () => JSON.stringify({ code: 'permission_denied', message: 'not allowed for principal run_command' }) };
+                }
+                return { ok: false, status: 401, text: async () => JSON.stringify({ code: 'unauthenticated', message: 'invalid CSRF token' }) };
+              },
+            }),
+          /not allowed for principal run_command/
+        );
+        assert.deepEqual(exhaustedHits, ['revoked-A', 'sibling-A', 'gw-A']);
+      } finally {
+        rmSync(dirPinned, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

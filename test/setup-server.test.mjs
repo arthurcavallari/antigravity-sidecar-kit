@@ -1659,4 +1659,207 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('2.41.3 FALLBACK_PRELOAD_JS & AgyShell: stylesheet retry engine, removeArtifactComment, openExternal, and connectPlugin', async () => {
+    const srvMod = await import('../lib/server.mjs');
+    const shellMod = await import('../lib/shell.mjs');
+    const vm = await import('node:vm');
+
+    const posted = [];
+    const opened = [];
+    const timers = [];
+    const docListeners = new Map();
+    const winListeners = new Map();
+    const parentWin = { postMessage: (m) => posted.push(m) };
+
+    const makeLink = (href, attrs = {}) => {
+      const node = {
+        tagName: 'LINK',
+        rel: attrs.rel ?? 'stylesheet',
+        href,
+        nonce: attrs.nonce ?? '',
+        media: attrs.media ?? '',
+        crossOrigin: attrs.crossOrigin ?? '',
+        integrity: attrs.integrity ?? '',
+        id: attrs.id ?? '',
+        disabled: attrs.disabled ?? false,
+        dataset: { ...(attrs.dataset || {}) },
+        isConnected: true,
+        sheet: attrs.sheet ?? null,
+        replacedWith: null,
+        getAttribute(name) {
+          if (name === 'href') return this.href;
+          if (name === 'rel') return this.rel;
+          if (name === 'nonce') return this.nonce;
+          return '';
+        },
+        setAttribute(name, val) {
+          this[name] = val;
+        },
+        cloneNode() {
+          return makeLink(this.href, {
+            rel: this.rel,
+            nonce: this.nonce,
+            media: this.media,
+            crossOrigin: this.crossOrigin,
+            integrity: this.integrity,
+            id: this.id,
+            dataset: this.dataset,
+          });
+        },
+        replaceWith(next) {
+          this.replacedWith = next;
+          this.isConnected = false;
+        },
+      };
+      return node;
+    };
+
+    const doc = {
+      documentElement: { style: { setProperty() {} } },
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push(fn);
+      },
+      createElement: () => makeLink(''),
+      querySelectorAll: () => [],
+    };
+    const win = {
+      parent: parentWin,
+      location: { protocol: 'plugin:', origin: 'null', host: 'demo-1234', hostname: 'demo-1234', href: 'plugin://demo-1234/?token=tok', search: '?token=tok' },
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, []);
+        winListeners.get(type).push(fn);
+      },
+      open(u, target, features) {
+        opened.push({ u, target, features });
+      },
+      document: doc,
+    };
+    const sandbox = {
+      window: win,
+      document: doc,
+      location: win.location,
+      URL,
+      URLSearchParams,
+      Headers,
+      navigator: { onLine: true },
+      setTimeout: (fn, ms) => {
+        timers.push({ fn, ms });
+        return timers.length;
+      },
+      clearTimeout() {},
+    };
+    vm.runInNewContext(srvMod.FALLBACK_PRELOAD_JS, sandbox);
+
+    // 1. removeArtifactComment (preserves raw untrimmed id & enforces <= 128 bound), openExternal, connectPlugin
+    win.sidecar.ui.removeArtifactComment('  note:1  ');
+    win.sidecar.ui.removeArtifactComment('   ');
+    win.sidecar.ui.removeArtifactComment('x'.repeat(129));
+    win.sidecar.ui.openExternal('https://example.com/docs?q=1');
+    win.sidecar.ui.openExternal('javascript:alert(1)');
+    win.sidecar.ui.openExternal('https://user:pass@example.com/secret');
+    win.sidecar.ui.connectPlugin(['alpha-1', 'alpha-1', 'BAD_ID!', 'beta_2', 'gamma', 'delta', 'epsilon']);
+
+    assert.deepEqual(JSON.parse(JSON.stringify(posted)), [
+      { type: 'remove-artifact-comment', payload: { id: '  note:1  ' } },
+      { type: 'open-external', payload: { url: 'https://example.com/docs?q=1' } },
+      { type: 'connect-plugin', payload: { pluginIds: ['alpha-1', 'beta_2', 'gamma', 'delta'] } },
+    ]);
+
+    // 2. Stylesheet retry on opaque plugin:// origin ('null'): retries up to 3 times preserving id/nonce/dataset;
+    //    blocks cross-origin, leading-whitespace cross-scheme smuggling, empty href="", and disabled links.
+    const crossLink = makeLink('https://cdn.other.test/app.css');
+    const smuggledLink = makeLink(' http://demo-1234/evil.css');
+    const emptyHrefLink = makeLink('');
+    const disabledLink = makeLink('/disabled.css', { disabled: true });
+    for (const badLink of [crossLink, smuggledLink, emptyHrefLink, disabledLink]) {
+      for (const fn of docListeners.get('error') || []) fn({ target: badLink });
+    }
+    assert.equal(timers.length, 0, 'cross-origin, smuggled, empty, and disabled links must not retry');
+
+    let curLink = makeLink('/styles.css?token=tok', { nonce: 'abc123', id: 'main-css', dataset: { role: 'theme' } });
+    for (let expectedAttempt = 1; expectedAttempt <= 3; expectedAttempt++) {
+      for (const fn of docListeners.get('error') || []) fn({ target: curLink });
+      assert.equal(timers.length, expectedAttempt);
+      const { fn, ms } = timers[expectedAttempt - 1];
+      assert.equal(ms, [500, 1500, 3000][expectedAttempt - 1]);
+      fn();
+      assert.ok(curLink.replacedWith, `attempt ${expectedAttempt} must replace link`);
+      assert.equal(curLink.replacedWith.nonce, 'abc123');
+      assert.equal(curLink.replacedWith.id, 'main-css');
+      assert.equal(curLink.replacedWith.dataset.role, 'theme');
+      assert.match(curLink.replacedWith.href, new RegExp(`^plugin://demo-1234/styles\\.css\\?token=tok&_sidecar_retry=${expectedAttempt}$`));
+      curLink = curLink.replacedWith;
+    }
+    // 4th error must stop retrying
+    for (const fn of docListeners.get('error') || []) fn({ target: curLink });
+    assert.equal(timers.length, 3, 'must cap stylesheet retries at 3');
+
+    // 3. Standalone openExternal uses window.open and blob: origin skips stylesheet retry hook
+    const standaloneOpened = [];
+    const blobDocListeners = [];
+    const blobWin = {
+      location: { protocol: 'blob:', origin: 'null', href: 'blob:null/123', search: '' },
+      addEventListener() {},
+      open(u, target, features) { standaloneOpened.push({ u, target, features }); },
+    };
+    blobWin.parent = blobWin;
+    vm.runInNewContext(srvMod.FALLBACK_PRELOAD_JS, {
+      window: blobWin,
+      document: { addEventListener: (t) => blobDocListeners.push(t), documentElement: { style: { setProperty() {} } } },
+      location: blobWin.location,
+      URL,
+      URLSearchParams,
+      Headers,
+    });
+    assert.deepEqual(blobDocListeners, [], 'blob: origin must skip stylesheet retry listeners');
+    blobWin.sidecar.ui.openExternal('https://example.org/path');
+    assert.deepEqual(standaloneOpened, [{ u: 'https://example.org/path', target: '_blank', features: 'noopener,noreferrer' }]);
+
+    // 4. window.AgyShell exports & delegates all 3 new helpers
+    const shellPosted = [];
+    const shellParent = { postMessage: (m) => shellPosted.push(m) };
+    const shellWin = {
+      parent: shellParent,
+      location: { href: 'http://127.0.0.1:4000/', search: '' },
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: true }),
+      document: {
+        readyState: 'complete',
+        documentElement: {
+          dataset: {},
+          style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
+          classList: { contains: () => false },
+          hasAttribute: () => false,
+          toggleAttribute() {},
+        },
+        body: { setAttribute() {}, getAttribute: () => null, removeAttribute() {}, classList: { toggle() {} } },
+      },
+    };
+    vm.runInNewContext(shellMod.AGY_CLIENT_JS, { window: shellWin, document: shellWin.document, URL, URLSearchParams });
+    assert.equal(shellWin.AgyShell.removeArtifactComment('c-9'), true);
+    assert.equal(shellWin.AgyShell.openExternal('https://example.com/a'), true);
+    assert.equal(shellWin.AgyShell.openExternal('ftp://example.com/a'), false);
+    assert.equal(shellWin.AgyShell.connectPlugin('my-plugin'), true);
+    assert.deepEqual(JSON.parse(JSON.stringify(shellPosted)), [
+      { type: 'remove-artifact-comment', payload: { id: 'c-9' } },
+      { type: 'open-external', payload: { url: 'https://example.com/a' } },
+      { type: 'connect-plugin', payload: { pluginIds: ['my-plugin'] } },
+    ]);
+
+    // M-1: When a pre-2.41.3 preload injected window.sidecar without ui.openExternal,
+    // AgyShell.openExternal must fall back to window.open instead of posting an unhandled 'open-external' message.
+    const oldHostPosted = [];
+    const oldHostOpened = [];
+    shellWin.sidecar = { ui: {} };
+    shellWin.parent = { postMessage: (m) => oldHostPosted.push(m) };
+    shellWin.open = (u, target, features) => oldHostOpened.push({ u, target, features });
+    assert.equal(shellWin.AgyShell.openExternal('https://example.com/legacy'), true);
+    assert.deepEqual(oldHostPosted, []);
+    assert.deepEqual(oldHostOpened, [
+      { u: 'https://example.com/legacy', target: '_blank', features: 'noopener,noreferrer' },
+    ]);
+  });
 });
