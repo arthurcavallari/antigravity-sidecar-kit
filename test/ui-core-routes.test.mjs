@@ -1202,4 +1202,102 @@ describe('antigravity-sidecar-kit/ui core routes, modularity, leak guards, and t
       subMode.close();
     }
   });
+
+  it('2.39.0 AgyShell bridge: closeConversation, addArtifactComment { id, fallbackConversationId }, replaceArtifactComment, and onArtifactCommentRemoved', () => {
+    const { window: domWin, document: domDoc } = parseHTML('<!DOCTYPE html><html><body></body></html>');
+    const posted = [];
+    const msgListeners = new Set();
+    const parentWin = {
+      postMessage(msg, targetOrigin) {
+        posted.push({ msg, targetOrigin });
+      },
+    };
+    domWin.parent = parentWin;
+    const origAdd = domWin.addEventListener.bind(domWin);
+    const origRemove = domWin.removeEventListener.bind(domWin);
+    domWin.addEventListener = (type, fn, opts) => {
+      if (type === 'message') msgListeners.add(fn);
+      return origAdd(type, fn, opts);
+    };
+    domWin.removeEventListener = (type, fn, opts) => {
+      if (type === 'message') msgListeners.delete(fn);
+      return origRemove(type, fn, opts);
+    };
+    vm.runInNewContext(AGY_CLIENT_JS, {
+      window: domWin,
+      document: domDoc,
+      URLSearchParams,
+      URL,
+      setTimeout,
+      clearTimeout,
+    });
+
+    assert.equal(domWin.AgyShell.closeConversation(), true);
+    assert.equal(
+      domWin.AgyShell.addArtifactComment({
+        id: 'notes:1',
+        uri: 'file:///pad.md',
+        comment: 'draft',
+        selection: { content: 'line 1', startLine: 1, endLine: 1 },
+        pageTitle: 'Pad',
+        sidecarViewLink: 'sidecar://notes/pad',
+        fallbackConversationId: 'conv-fallback-1',
+      }),
+      true
+    );
+    assert.equal(
+      domWin.AgyShell.replaceArtifactComment({
+        id: 'notes:1',
+        uri: 'file:///pad.md',
+        comment: 'updated draft',
+        selection: { content: 'line 1', startLine: 1, endLine: 1 },
+        pageTitle: 'Pad',
+      }),
+      true
+    );
+
+    const removed = [];
+    const unsub = domWin.AgyShell.onArtifactCommentRemoved((id) => removed.push(id));
+    for (const fn of [...msgListeners]) {
+      fn({ source: {}, data: { type: 'artifact-comment-removed', payload: { id: 'spoofed' } } });
+      fn({ source: parentWin, data: { type: 'artifact-comment-removed', payload: { id: 'notes:1' } } });
+    }
+    unsub();
+    for (const fn of [...msgListeners]) {
+      fn({ source: parentWin, data: { type: 'artifact-comment-removed', payload: { id: 'notes:2' } } });
+    }
+
+    assert.deepEqual(removed, ['notes:1']);
+    assert.deepEqual(JSON.parse(JSON.stringify(posted)), [
+      { msg: { type: 'close-conversation' }, targetOrigin: '*' },
+      {
+        msg: {
+          type: 'add-artifact-comment',
+          payload: {
+            id: 'notes:1',
+            uri: 'file:///pad.md',
+            comment: 'draft',
+            selection: { content: 'line 1', startLine: 1, endLine: 1 },
+            pageTitle: 'Pad',
+            sidecarViewLink: 'sidecar://notes/pad',
+            fallbackConversationId: 'conv-fallback-1',
+          },
+        },
+        targetOrigin: '*',
+      },
+      {
+        msg: {
+          type: 'replace-artifact-comment',
+          payload: {
+            id: 'notes:1',
+            uri: 'file:///pad.md',
+            comment: 'updated draft',
+            selection: { content: 'line 1', startLine: 1, endLine: 1 },
+            pageTitle: 'Pad',
+          },
+        },
+        targetOrigin: '*',
+      },
+    ]);
+  });
 });

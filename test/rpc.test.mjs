@@ -830,4 +830,69 @@ describe('antigravity-sidecar-kit/rpc client, credential cache, and process rest
       rmSync(home, { recursive: true, force: true });
     }
   });
+
+  it('2.39.0 callConversationServiceRpc, createHydrationGuard, and getTrajectorySummaries offlineRemoteControlCache filter', async () => {
+    const rpcMod = await import('../lib/rpc.mjs');
+
+    // 1. callConversationServiceRpc sends x-antigravity-csrf-token to /product.v1.ConversationService/<method>
+    let seenReq = null;
+    const convRes = await rpcMod.callConversationServiceRpc(
+      'GetConversation',
+      { id: 'conv-123' },
+      {
+        lsAddress: '127.0.0.1:59999',
+        csrfToken: 'tok-cs',
+        fetchFn: async (url, init) => {
+          seenReq = { url, headers: init.headers, body: JSON.parse(init.body) };
+          return { ok: true, status: 200, text: async () => JSON.stringify({ conversation: { id: 'conv-123' } }) };
+        },
+      }
+    );
+    assert.equal(seenReq.url, 'http://127.0.0.1:59999/product.v1.ConversationService/GetConversation');
+    assert.equal(seenReq.headers['x-antigravity-csrf-token'], 'tok-cs');
+    assert.equal(convRes.conversation.id, 'conv-123');
+
+    // 2. getTrajectorySummaries skips offlineRemoteControlCache === true unless includeOfflineCache === true
+    const frameBuf = rpcMod.encodeConnectFrame({
+      updates: {
+        'c-real': { summary: 'Real', offlineRemoteControlCache: false },
+        'c-offline': { summary: 'Cached remote', offlineRemoteControlCache: true },
+      },
+    });
+    const endBuf = rpcMod.encodeConnectFrame({}, 0x02);
+    const makeStreamFetch = () => async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => Buffer.concat([frameBuf, endBuf]),
+    });
+    const filtered = await rpcMod.getTrajectorySummaries({
+      lsAddress: '127.0.0.1:59999',
+      csrfToken: 'tok-cs',
+      fetchFn: makeStreamFetch(),
+    });
+    assert.deepEqual(Object.keys(filtered.trajectorySummaries), ['c-real']);
+    const unfiltered = await rpcMod.getTrajectorySummaries({
+      lsAddress: '127.0.0.1:59999',
+      csrfToken: 'tok-cs',
+      includeOfflineCache: true,
+      fetchFn: makeStreamFetch(),
+    });
+    assert.deepEqual(Object.keys(unfiltered.trajectorySummaries).sort(), ['c-offline', 'c-real']);
+
+    // 3. createHydrationGuard bypasses queue when inRam === true and serializes cold hydrations
+    let peak = 0;
+    let cur = 0;
+    const guard = rpcMod.createHydrationGuard({ maxConcurrent: 1, cooldownMs: 5 });
+    const coldJob = () =>
+      guard.run(async () => {
+        cur += 1;
+        peak = Math.max(peak, cur);
+        await new Promise((r) => setTimeout(r, 10));
+        cur -= 1;
+        return 'ok';
+      });
+    const [a, b, warm] = await Promise.all([coldJob(), coldJob(), guard.run(() => 'warm', { inRam: true })]);
+    assert.deepEqual([a, b, warm], ['ok', 'ok', 'warm']);
+    assert.equal(peak, 1, 'cold trajectory hydrations must never overlap');
+  });
 });
