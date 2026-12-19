@@ -7,8 +7,8 @@ export default {
     'Lints sidecar and plugin directories (`lintPluginOrSidecar`) and validates `sidecar.json` / `hub-manifest.json` objects, exported from both `./validator` and `./manifest-validator`.',
   subpaths: ['./validator', './manifest-validator'],
   coveredExports: {
-    './validator': ['lintPluginOrSidecar', 'validateSidecarJson', 'validateHubManifest'],
-    './manifest-validator': ['lintPluginOrSidecar', 'validateSidecarJson', 'validateHubManifest'],
+    './validator': ['lintPluginOrSidecar', 'validateSidecarJson', 'validateHubManifest', 'parseJsoncSafe', 'validateThemeJson'],
+    './manifest-validator': ['lintPluginOrSidecar', 'validateSidecarJson', 'validateHubManifest', 'parseJsoncSafe', 'validateThemeJson'],
   },
   sections: [
     {
@@ -45,6 +45,8 @@ if (!report.valid) {
         ['lintPluginOrSidecar', 'lintPluginOrSidecar(targetDir, { fix? = false, strict? = false }?) -> { valid, errors: Diagnostic[], warnings: Diagnostic[], fixedCount }', 'Lints `targetDir` (the sidecar root or `<repo>/plugin` directory containing `plugin.json`). `Diagnostic = { ruleId, severity: "error" | "warn", file, message }`. `valid` is `errors.length === 0`, or with `strict` also `warnings.length === 0`. `fix: true` rewrites the offending files in place and counts each change in `fixedCount`.'],
         ['validateSidecarJson', 'validateSidecarJson(obj, { targetDir?, file? }?) -> { valid, errors, warnings }', 'Validates `sidecar.json` fields (`command` vs `builtin`, `restart_policy`, `ui_config.views`, `sandbox`, `agent_permissions`). Pass `targetDir` to also warn when the `args[0]` script is missing.'],
         ['validateHubManifest', 'validateHubManifest(obj, { packageVersion?, file? }?) -> { valid, errors, warnings }', 'Requires `version` (equal to `packageVersion` if passed), `id`, `name`, `tagline`, `author.name`, a non-empty `categories` array and a valid `capabilityTier`. Rejects `workspaceTriggers.files` entries that are `"*"`, absolute, or contain `..`.'],
+        ['parseJsoncSafe', 'parseJsoncSafe(raw) -> any', 'Parses JSONC (`//` line comments, `/* ... */` block comments, and trailing commas outside string literals) used by Antigravity 2.41.3+ `themes/<id>.json` files.'],
+        ['validateThemeJson', 'validateThemeJson(obj, opts?) -> { valid, errors, warnings, resolvedId, resolvedLabel, resolvedMode }', 'Validates an Antigravity 2.41.3+ plugin UI theme object (reserved built-in labels, core opaque hex vs extra alpha hex seeds, 18 Prism syntax tokens, and wallpaper containment/format/size/SVG-DTD constraints).'],
       ],
     },
   ],

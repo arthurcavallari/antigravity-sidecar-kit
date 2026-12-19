@@ -13,6 +13,7 @@ import {
   fetchHostStylesheet,
   parseCssColor,
   readHostFontSize,
+  readHostPluginThemeCache,
   readHostThemePreset,
   resolveHostTheme,
 } from '../lib/theme.mjs';
@@ -759,5 +760,100 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
     assert.equal(styleProps.has('display'), false);
     assert.equal(styleProps.has('position'), false);
     assert.equal(styleProps.has('--non-string'), false);
+  });
+
+  it('2.41.3 plugin themes: applies all 13 extra seeds, strong contrast overrides, pluginThemeDark/Light, presetCache.v1, and card onyx offsets', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'kit-theme-241-'));
+    try {
+      const storagePath = join(tmp, 'app_storage.json');
+      writeJsonNoBom(storagePath, {
+        'jetski.pluginThemePresetCache.v1': JSON.stringify({
+          dark: {
+            name: 'Forest Cache',
+            colors: {
+              link: '#38bdf8',
+              success: '#22c55e',
+              warning: '#f59e0b',
+              error: '#ef4444',
+              sidebar: '#0a1410',
+              sidebarStrong: '#060c09',
+              card: '#102018',
+              cardStrong: '#142a1f',
+              homeGlow: '#10b98133',
+              border: '#ffffff14',
+              borderStrong: '#ffffff24',
+              cardBorder: '#10b98122',
+              cardBorderStrong: '#10b98144',
+              ignoredBogus: 'not-hex',
+            },
+          },
+        }),
+      });
+
+      const cache = readHostPluginThemeCache(storagePath);
+      assert.equal(cache.dark.name, 'Forest Cache');
+      assert.equal(cache.dark.colors.cardStrong, '#142a1f');
+      assert.equal('ignoredBogus' in cache.dark.colors, false);
+
+      const darkNormal = resolveHostTheme(
+        { themeMode: 'dark', contrast: 1, pluginThemeDark: 'Forest Cache' },
+        storagePath
+      );
+      assert.equal(darkNormal.theme, 'Forest Cache');
+      assert.equal(darkNormal.cssVariables['--link'], '#38bdf8');
+      assert.equal(darkNormal.cssVariables['--success'], '#22c55e');
+      assert.equal(darkNormal.cssVariables['--warning'], '#f59e0b');
+      assert.equal(darkNormal.cssVariables['--error'], '#ef4444');
+      assert.equal(darkNormal.cssVariables['--sidebar'], '#0a1410');
+      assert.equal(darkNormal.cssVariables['--shell'], '#0a1410');
+      assert.equal(darkNormal.cssVariables['--card'], '#102018');
+      assert.equal(darkNormal.cssVariables['--glass'], '#102018');
+      assert.equal(darkNormal.cssVariables['--agy-card'], '#102018');
+      assert.equal(darkNormal.cssVariables['--home-glow'], '#10b98133');
+      assert.equal(darkNormal.cssVariables['--border'], '#ffffff14');
+      assert.equal(darkNormal.cssVariables['--card-border'], '#10b98122');
+      assert.equal(darkNormal.cssVariables['--glass-border'], '#10b98122');
+      assert.equal(darkNormal.cssVariables['--onyx-frame'], '#102018');
+      assert.equal(darkNormal.cssVariables['--onyx-raised'], 'color-mix(in srgb, #ffffff 0.8%, #102018)');
+      assert.equal(darkNormal.cssVariables['--onyx-selected'], 'color-mix(in srgb, #ffffff 4.8%, #102018)');
+      assert.equal(darkNormal.cssVariables['--onyx-key'], 'color-mix(in srgb, #ffffff 6.6%, #102018)');
+
+      const darkStrong = resolveHostTheme(
+        { themeMode: 'dark', contrast: 2, pluginThemeDark: 'Forest Cache' },
+        storagePath
+      );
+      assert.equal(darkStrong.cssVariables['--sidebar'], '#060c09');
+      assert.equal(darkStrong.cssVariables['--card'], '#142a1f');
+      assert.equal(darkStrong.cssVariables['--border'], '#ffffff24');
+      assert.equal(darkStrong.cssVariables['--card-border'], '#10b98144');
+      assert.equal(darkStrong.cssVariables['--onyx-raised'], 'color-mix(in srgb, #ffffff 0.4%, #142a1f)');
+      assert.equal(darkStrong.cssVariables['--onyx-key'], 'color-mix(in srgb, #ffffff 6.4%, #142a1f)');
+
+      const lightPlugin = resolveHostTheme({
+        themeMode: 'light',
+        pluginThemeLight: 'Paper Mint',
+        themes: [
+          {
+            id: 'paper-mint',
+            label: 'Paper Mint',
+            mode: 'light',
+            seeds: {
+              background: '#f6faf7',
+              foreground: '#102018',
+              primary: '#059669',
+              card: '#ffffff',
+              border: '#00000014',
+            },
+          },
+        ],
+      });
+      assert.equal(lightPlugin.theme, 'Paper Mint');
+      assert.equal(lightPlugin.cssVariables['--onyx-frame'], '#ffffff');
+      assert.equal(lightPlugin.cssVariables['--onyx-raised'], '#ffffff');
+      assert.equal(lightPlugin.cssVariables['--onyx-key'], '#ffffff');
+      assert.equal(lightPlugin.cssVariables['--border'], '#00000014');
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

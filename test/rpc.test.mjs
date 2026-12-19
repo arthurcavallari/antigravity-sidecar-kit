@@ -895,4 +895,62 @@ describe('antigravity-sidecar-kit/rpc client, credential cache, and process rest
     assert.deepEqual([a, b, warm], ['ok', 'ok', 'warm']);
     assert.equal(peak, 1, 'cold trajectory hydrations must never overlap');
   });
+
+  it('2.41.3 revoked sidecar CSRF token: rotates fallbackQueue on HTTP 401 / unauthenticated in callLsRpc and callLsStreamRpc', async () => {
+    const rpcMod = await import('../lib/rpc.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'kit-rpc-revoked-'));
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      for (const [name, port, tok, offset] of [
+        ['disabled-sidecar', 54001, 'revoked-tok', 20],
+        ['active-sidecar', 54002, 'valid-tok', 10],
+      ]) {
+        const d = join(dir, name, 'data');
+        mkdirSync(d, { recursive: true });
+        const p = join(d, 'runtime.json');
+        writeFileSync(p, JSON.stringify({ pid: process.pid, lsAddress: `127.0.0.1:${port}`, csrfToken: tok }), 'utf8');
+        utimesSync(p, nowSec + offset, nowSec + offset);
+      }
+
+      const env = { ANTIGRAVITY_AGENT: '1' };
+      const unaryTokens = [];
+      const unaryRes = await rpcMod.callLsRpc('GetAllSidecars', {}, {
+        sidecarDataRoot: dir,
+        env,
+        killFn: () => true,
+        fetchFn: async (_url, init) => {
+          const tok = init.headers['x-codeium-csrf-token'];
+          unaryTokens.push(tok);
+          if (tok === 'revoked-tok') {
+            return { ok: false, status: 401, text: async () => JSON.stringify({ code: 'unauthenticated', message: 'invalid CSRF token' }) };
+          }
+          return { ok: true, status: 200, text: async () => JSON.stringify({ sidecars: [{ sidecarId: 'active' }] }) };
+        },
+      });
+      assert.deepEqual(unaryTokens, ['revoked-tok', 'valid-tok']);
+      assert.deepEqual(unaryRes.sidecars, [{ sidecarId: 'active' }]);
+
+      const streamTokens = [];
+      const okFrame = rpcMod.encodeConnectFrame({ ok: true });
+      const endFrame = rpcMod.encodeConnectFrame({}, 0x02);
+      const errEndFrame = rpcMod.encodeConnectFrame({ error: { code: 'unauthenticated', message: 'invalid CSRF token' } }, 0x02);
+      const streamRes = await rpcMod.callLsStreamRpc('JetboxSubscribeToSummaries', {}, {
+        sidecarDataRoot: dir,
+        env,
+        killFn: () => true,
+        fetchFn: async (_url, init) => {
+          const tok = init.headers['x-codeium-csrf-token'];
+          streamTokens.push(tok);
+          if (tok === 'revoked-tok') {
+            return { ok: true, status: 200, arrayBuffer: async () => errEndFrame };
+          }
+          return { ok: true, status: 200, arrayBuffer: async () => Buffer.concat([okFrame, endFrame]) };
+        },
+      });
+      assert.deepEqual(streamTokens, ['revoked-tok', 'valid-tok']);
+      assert.deepEqual(streamRes, [{ ok: true }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
