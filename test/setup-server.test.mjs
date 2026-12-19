@@ -1681,6 +1681,9 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
         media: attrs.media ?? '',
         crossOrigin: attrs.crossOrigin ?? '',
         integrity: attrs.integrity ?? '',
+        id: attrs.id ?? '',
+        disabled: attrs.disabled ?? false,
+        dataset: { ...(attrs.dataset || {}) },
         isConnected: true,
         sheet: attrs.sheet ?? null,
         replacedWith: null,
@@ -1692,6 +1695,17 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
         },
         setAttribute(name, val) {
           this[name] = val;
+        },
+        cloneNode() {
+          return makeLink(this.href, {
+            rel: this.rel,
+            nonce: this.nonce,
+            media: this.media,
+            crossOrigin: this.crossOrigin,
+            integrity: this.integrity,
+            id: this.id,
+            dataset: this.dataset,
+          });
         },
         replaceWith(next) {
           this.replacedWith = next;
@@ -1712,7 +1726,7 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
     };
     const win = {
       parent: parentWin,
-      location: { protocol: 'plugin:', origin: 'plugin://demo-1234', hostname: 'demo-1234', href: 'plugin://demo-1234/?token=tok', search: '?token=tok' },
+      location: { protocol: 'plugin:', origin: 'null', host: 'demo-1234', hostname: 'demo-1234', href: 'plugin://demo-1234/?token=tok', search: '?token=tok' },
       addEventListener(type, fn) {
         if (!winListeners.has(type)) winListeners.set(type, []);
         winListeners.get(type).push(fn);
@@ -1738,26 +1752,33 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
     };
     vm.runInNewContext(srvMod.FALLBACK_PRELOAD_JS, sandbox);
 
-    // 1. removeArtifactComment, openExternal, connectPlugin
+    // 1. removeArtifactComment (preserves raw untrimmed id & enforces <= 128 bound), openExternal, connectPlugin
     win.sidecar.ui.removeArtifactComment('  note:1  ');
     win.sidecar.ui.removeArtifactComment('   ');
+    win.sidecar.ui.removeArtifactComment('x'.repeat(129));
     win.sidecar.ui.openExternal('https://example.com/docs?q=1');
     win.sidecar.ui.openExternal('javascript:alert(1)');
     win.sidecar.ui.openExternal('https://user:pass@example.com/secret');
     win.sidecar.ui.connectPlugin(['alpha-1', 'alpha-1', 'BAD_ID!', 'beta_2', 'gamma', 'delta', 'epsilon']);
 
     assert.deepEqual(JSON.parse(JSON.stringify(posted)), [
-      { type: 'remove-artifact-comment', payload: { id: 'note:1' } },
+      { type: 'remove-artifact-comment', payload: { id: '  note:1  ' } },
       { type: 'open-external', payload: { url: 'https://example.com/docs?q=1' } },
       { type: 'connect-plugin', payload: { pluginIds: ['alpha-1', 'beta_2', 'gamma', 'delta'] } },
     ]);
 
-    // 2. Stylesheet retry: same-origin retries up to 3 times preserving nonce; cross-origin skipped
+    // 2. Stylesheet retry on opaque plugin:// origin ('null'): retries up to 3 times preserving id/nonce/dataset;
+    //    blocks cross-origin, leading-whitespace cross-scheme smuggling, empty href="", and disabled links.
     const crossLink = makeLink('https://cdn.other.test/app.css');
-    for (const fn of docListeners.get('error') || []) fn({ target: crossLink });
-    assert.equal(timers.length, 0, 'cross-origin stylesheet must not be retried');
+    const smuggledLink = makeLink(' http://demo-1234/evil.css');
+    const emptyHrefLink = makeLink('');
+    const disabledLink = makeLink('/disabled.css', { disabled: true });
+    for (const badLink of [crossLink, smuggledLink, emptyHrefLink, disabledLink]) {
+      for (const fn of docListeners.get('error') || []) fn({ target: badLink });
+    }
+    assert.equal(timers.length, 0, 'cross-origin, smuggled, empty, and disabled links must not retry');
 
-    let curLink = makeLink('/styles.css?token=tok', { nonce: 'abc123' });
+    let curLink = makeLink('/styles.css?token=tok', { nonce: 'abc123', id: 'main-css', dataset: { role: 'theme' } });
     for (let expectedAttempt = 1; expectedAttempt <= 3; expectedAttempt++) {
       for (const fn of docListeners.get('error') || []) fn({ target: curLink });
       assert.equal(timers.length, expectedAttempt);
@@ -1766,7 +1787,9 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       fn();
       assert.ok(curLink.replacedWith, `attempt ${expectedAttempt} must replace link`);
       assert.equal(curLink.replacedWith.nonce, 'abc123');
-      assert.match(curLink.replacedWith.href, new RegExp(`_sidecar_retry=${expectedAttempt}`));
+      assert.equal(curLink.replacedWith.id, 'main-css');
+      assert.equal(curLink.replacedWith.dataset.role, 'theme');
+      assert.match(curLink.replacedWith.href, new RegExp(`^plugin://demo-1234/styles\\.css\\?token=tok&_sidecar_retry=${expectedAttempt}$`));
       curLink = curLink.replacedWith;
     }
     // 4th error must stop retrying
@@ -1824,6 +1847,19 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       { type: 'remove-artifact-comment', payload: { id: 'c-9' } },
       { type: 'open-external', payload: { url: 'https://example.com/a' } },
       { type: 'connect-plugin', payload: { pluginIds: ['my-plugin'] } },
+    ]);
+
+    // M-1: When a pre-2.41.3 preload injected window.sidecar without ui.openExternal,
+    // AgyShell.openExternal must fall back to window.open instead of posting an unhandled 'open-external' message.
+    const oldHostPosted = [];
+    const oldHostOpened = [];
+    shellWin.sidecar = { ui: {} };
+    shellWin.parent = { postMessage: (m) => oldHostPosted.push(m) };
+    shellWin.open = (u, target, features) => oldHostOpened.push({ u, target, features });
+    assert.equal(shellWin.AgyShell.openExternal('https://example.com/legacy'), true);
+    assert.deepEqual(oldHostPosted, []);
+    assert.deepEqual(oldHostOpened, [
+      { u: 'https://example.com/legacy', target: '_blank', features: 'noopener,noreferrer' },
     ]);
   });
 });

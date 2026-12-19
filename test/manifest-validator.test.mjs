@@ -1416,10 +1416,27 @@ describe('manifest-validator', () => {
         },
       });
       assert.equal(nonAux.valid, true);
-      const auxAdvisories = nonAux.warnings.filter(
-        (w) => w.ruleId === 'SIDECAR-DRIFT-04' && w.advisory === true && w.message.includes('SIDECAR_UI_ENTRYPOINT_AUX_PANE')
+      const auxWarnings = nonAux.warnings.filter(
+        (w) => w.ruleId === 'SIDECAR-DRIFT-04' && w.advisory !== true && w.message.includes('SIDECAR_UI_ENTRYPOINT_AUX_PANE')
       );
-      assert.equal(auxAdvisories.length, 2, JSON.stringify(nonAux.warnings));
+      assert.equal(auxWarnings.length, 2, JSON.stringify(nonAux.warnings));
+      // M-2: strict lintPluginOrSidecar must fail on non-AUX_PANE show_in_toolbar / hide_floating_composer
+      const nonAuxDir = mkdtempSync(join(tmpdir(), 'kit-nonaux-strict-'));
+      try {
+        writeFileSync(join(nonAuxDir, 'server.mjs'), 'export {};\n');
+        writeFileSync(
+          join(nonAuxDir, 'sidecar.json'),
+          JSON.stringify({
+            command: 'node',
+            args: ['server.mjs'],
+            ui_config: { views: [{ entrypoint: 'SIDECAR_UI_ENTRYPOINT_SIDEBAR', path: '/', hide_floating_composer: true }] },
+          })
+        );
+        const strictNonAux = lintPluginOrSidecar(nonAuxDir, { strict: true });
+        assert.equal(strictNonAux.valid, false, 'non-AUX_PANE hide_floating_composer must fail strict lint');
+      } finally {
+        rmSync(nonAuxDir, { recursive: true, force: true });
+      }
 
       const badType = validateSidecarJson({
         command: 'node',
@@ -1456,6 +1473,11 @@ describe('manifest-validator', () => {
       assert.equal(parsed.id, 'forest');
       assert.equal(parsed.seeds.primary, '#10b981');
       assert.throws(() => parseJsoncSafe('{ /* unterminated'), SyntaxError);
+      // M-3: JSONC must reject token fusion via single-line block comment and invalid leading/double commas
+      assert.throws(() => parseJsoncSafe('{"a": 1/*c*/0}'), SyntaxError);
+      assert.throws(() => parseJsoncSafe('[,]'), SyntaxError);
+      assert.throws(() => parseJsoncSafe('{,}'), SyntaxError);
+      assert.throws(() => parseJsoncSafe('[1,,]'), SyntaxError);
 
       const tmp = mkdtempSync(join(tmpdir(), 'kit-theme-lint-'));
       try {
@@ -1537,6 +1559,50 @@ describe('manifest-validator', () => {
         const dirRes = lintPluginOrSidecar(tmp);
         assert.ok(dirRes.warnings.some((w) => w.ruleId === 'THEME-DUP-01'));
         assert.ok(dirRes.errors.some((e) => e.ruleId === 'THEME-SIZE-01' && e.file === 'themes/huge.json'));
+
+        // M-3: SVG parser edge cases (quoted '>' in DOCTYPE DTD, comment false positive, uppercase <SVG>, spoofed attr, root '..bg.svg') + prototype label
+        writeFileSync(
+          join(tmp, 'assets', 'comment-ok.svg'),
+          '<!-- <!DOCTYPE svg [ -->\n<svg data-gt="a>b" xmlns="http://www.w3.org/2000/svg"></svg>'
+        );
+        writeFileSync(
+          join(tmp, 'assets', 'quoted-dtd.svg'),
+          '<!DOCTYPE svg SYSTEM "a>b" [ <!ENTITY x "y"> ]><svg xmlns="http://www.w3.org/2000/svg"></svg>'
+        );
+        writeFileSync(join(tmp, 'assets', 'upper.svg'), '<SVG xmlns="http://www.w3.org/2000/svg"></SVG>');
+        writeFileSync(
+          join(tmp, 'assets', 'spoof-xmlns.svg'),
+          `<svg data-x='xmlns="http://www.w3.org/2000/svg"'></svg>`
+        );
+        writeFileSync(join(tmp, '..bg.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+
+        const okSvgRes = validateThemeJson(
+          {
+            id: 'ok-svg',
+            label: 'Valid Edge SVG',
+            wallpapers: { home: { src: 'assets/comment-ok.svg' }, chat: { src: '..bg.svg' } },
+          },
+          { targetDir: tmp, file: 'themes/ok-svg.json' }
+        );
+        assert.equal(okSvgRes.valid, true, JSON.stringify(okSvgRes));
+
+        const badSvgRes = validateThemeJson(
+          {
+            id: 'bad-svg',
+            label: '__proto__',
+            wallpapers: {
+              home: { src: 'assets/quoted-dtd.svg' },
+              chat: { src: 'assets/upper.svg' },
+              chatColumn: { src: 'assets/spoof-xmlns.svg' },
+            },
+          },
+          { targetDir: tmp, file: 'themes/bad-svg.json' }
+        );
+        assert.equal(badSvgRes.valid, false);
+        assert.ok(badSvgRes.warnings.some((w) => w.ruleId === 'THEME-LABEL-01'));
+        assert.ok(badSvgRes.errors.some((e) => e.message.includes('quoted-dtd.svg') && e.message.includes('DTD')));
+        assert.ok(badSvgRes.errors.some((e) => e.message.includes('upper.svg') && e.message.includes('root element')));
+        assert.ok(badSvgRes.errors.some((e) => e.message.includes('spoof-xmlns.svg') && e.message.includes('root element')));
       } finally {
         rmSync(tmp, { recursive: true, force: true });
       }

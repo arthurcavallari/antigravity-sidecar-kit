@@ -852,6 +852,59 @@ describe('antigravity-sidecar-kit/theme unified resolver and stylesheet proxy', 
       assert.equal(lightPlugin.cssVariables['--onyx-raised'], '#ffffff');
       assert.equal(lightPlugin.cssVariables['--onyx-key'], '#ffffff');
       assert.equal(lightPlugin.cssVariables['--border'], '#00000014');
+
+      // H-1: real jetbox_state.proto CustomThemeSeeds object for pluginThemeDark + cleared {} fallback + built-in/prototype/3-hex guards
+      const protoStoragePath = join(tmp, 'app_storage_proto.json');
+      writeJsonNoBom(protoStoragePath, {
+        'theme-preset-dark': 'Dracula',
+        'jetski.pluginThemePresetCache.v1': JSON.stringify({
+          dark: {
+            name: 'Emerald Forest',
+            colors: { card: '#123', border: '#0f04', link: '#38bdf8' },
+          },
+          light: {
+            name: '__proto__',
+            colors: { card: '#ffffff' },
+          },
+        }),
+      });
+      const protoCache = readHostPluginThemeCache(protoStoragePath);
+      assert.equal(protoCache.dark.colors.card, '#112233', '#rgb must expand to #rrggbb');
+      assert.equal(protoCache.dark.colors.border, '#00ff0044', '#rgba must expand to #rrggbbaa');
+      assert.equal(protoCache.light, undefined, 'Object.prototype names must be ignored');
+
+      const activeProtoTheme = resolveHostTheme(
+        {
+          themeMode: 'dark',
+          pluginThemeDark: { preset: 'Emerald Forest', background: '#0b1410', primary: '#10b981' },
+        },
+        protoStoragePath
+      );
+      assert.equal(activeProtoTheme.theme, 'Emerald Forest');
+      assert.equal(activeProtoTheme.cssVariables['--background'], '#0b1410');
+      assert.equal(activeProtoTheme.cssVariables['--primary'], '#10b981');
+      assert.equal(activeProtoTheme.cssVariables['--card'], '#112233');
+      assert.equal(activeProtoTheme.cssVariables['--link'], '#38bdf8');
+
+      // Cleared pluginThemeDark: {} (written by pushRegularThemeUpdate) must fall through to app_storage.json
+      const clearedProtoTheme = resolveHostTheme(
+        { themeMode: 'dark', pluginThemeDark: {} },
+        protoStoragePath
+      );
+      assert.equal(clearedProtoTheme.theme, 'Dracula');
+      assert.equal(clearedProtoTheme.cssVariables['--background'], BUILT_IN_THEMES.dark.Dracula.background);
+
+      // Stale plugin cache entry sharing a built-in preset name must not override built-in/Onyx tokens
+      const spoofCachePath = join(tmp, 'app_storage_spoof.json');
+      writeJsonNoBom(spoofCachePath, {
+        'theme-preset-dark': 'Default Dark',
+        'jetski.pluginThemePresetCache.v1': JSON.stringify({
+          dark: { name: 'Default Dark', colors: { card: '#ff00ff', link: '#ff00ff' } },
+        }),
+      });
+      const protectedOnyx = resolveHostTheme({ themeMode: 'dark' }, spoofCachePath);
+      assert.equal(protectedOnyx.theme, 'Default Dark');
+      assert.notEqual(protectedOnyx.cssVariables['--card'], '#ff00ff');
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
