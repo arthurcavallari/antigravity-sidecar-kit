@@ -1690,7 +1690,26 @@ describe('manifest-validator', () => {
       assert.ok(warnRes.warnings.some((w) => w.message.includes('more than 8 parameters')));
       assert.ok(warnRes.warnings.some((w) => w.message.includes('SIDECAR_UI_ENTRYPOINT_AUX_PANE')));
 
-      // plugin.json extensions plain object vs invalid array/primitive
+      // <= 8 unique keys with duplicates only emits duplicate warning, NOT false truncation warning
+      const dupNotTrunc = validateSidecarJson({
+        command: 'node',
+        ui_config: {
+          views: [
+            {
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+              tab_key_params: ['a', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+            },
+          ],
+        },
+      });
+      assert.equal(dupNotTrunc.valid, true);
+      assert.ok(dupNotTrunc.warnings.some((w) => w.message.includes('duplicate parameter names')));
+      assert.equal(
+        dupNotTrunc.warnings.some((w) => w.message.includes('more than 8 parameters')),
+        false
+      );
+
+      // plugin.json extensions plain object vs invalid array/primitive or malformed com.google.antigravity
       const tmp = mkdtempSync(join(tmpdir(), 'kit-2420-ext-'));
       try {
         writeFileSync(
@@ -1719,6 +1738,28 @@ describe('manifest-validator', () => {
         const extBad = lintPluginOrSidecar(tmp);
         assert.equal(extBad.valid, false);
         assert.ok(extBad.errors.some((e) => e.ruleId === 'PLUGIN-SCHEMA-01' && e.message.includes('"extensions"')));
+
+        writeFileSync(
+          join(tmp, 'plugin.json'),
+          JSON.stringify({
+            name: 'gdrive-style-plugin',
+            version: '1.0.0',
+            extensions: {
+              'com.google.antigravity': {
+                contextProviders: { drive: { command: ['${PLUGIN_ROOT}/bin/drive'] } },
+                context_providers: { drive2: { command: ['${PLUGIN_ROOT}/bin/drive2'] } },
+              },
+            },
+          }),
+          'utf8'
+        );
+        const dualCpBad = lintPluginOrSidecar(tmp);
+        assert.equal(dualCpBad.valid, false);
+        assert.ok(
+          dualCpBad.errors.some(
+            (e) => e.ruleId === 'PLUGIN-SCHEMA-01' && e.message.includes('context_providers')
+          )
+        );
       } finally {
         rmSync(tmp, { recursive: true, force: true });
       }

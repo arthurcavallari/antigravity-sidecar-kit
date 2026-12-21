@@ -702,5 +702,34 @@ describe('antigravity-sidecar-kit/models dynamic model catalog', () => {
     assert.equal(parsed.byEnum.get('MODEL_PLACEHOLDER_M669')?.label, 'Gemini Helium (Orchestrator)');
     assert.equal(parsed.byId.get('gemini-helium-xhigh')?.isFast, true);
     assert.equal(parsed.byId.get('gemini-4-neon-high')?.isFlagship, true);
+
+    // Cold / config-only catalog without tieredModelIds still classifies Helium as fast (not flagship) and M669 as XHigh
+    const coldHelium = parseAvailableModelsCatalog(
+      {},
+      {
+        clientModelConfigs: [
+          {
+            modelId: 'gemini-4-neon-xhigh',
+            label: 'Gemini Neon (XHigh)',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M535' },
+          },
+          {
+            modelId: 'gemini-helium-xhigh',
+            label: 'Gemini Helium (XHigh)',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M559' },
+          },
+          {
+            modelId: 'gemini-flash-worker-agy',
+            label: 'Gemini Helium (Orchestrator)',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M669' },
+          },
+        ],
+      }
+    );
+    assert.equal(coldHelium.families.geminiFlagship, 'Neon');
+    assert.equal(coldHelium.families.geminiFast, 'Helium');
+    assert.equal(coldHelium.byId.get('gemini-helium-xhigh')?.isFast, true);
+    assert.equal(coldHelium.byId.get('gemini-helium-xhigh')?.isFlagship, false);
+    assert.equal(coldHelium.byEnum.get('MODEL_PLACEHOLDER_M669')?.thinkingEffort, 'XHigh');
   });
 });

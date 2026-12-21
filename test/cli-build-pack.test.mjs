@@ -1013,6 +1013,41 @@ describe('Task 5: agy-bin, build-plugin, and pack-smoke', () => {
           return true;
         }
       );
+
+      // 6. 2.42.0 tab_key_params gates agy plugin validate --strict on agy >= 1.5.28 (skips shipping 1.5.27 without failing)
+      const tkpRepo = join(tmp, 'agy-tkp-skew');
+      scaffolder.scaffoldProject({
+        name: 'tkp-skew',
+        archetype: 'plugin-sidecar',
+        targetDir: tkpRepo,
+      });
+      const tkpScPath = join(tkpRepo, 'plugin', 'sidecars', 'tkp-skew', 'sidecar.json');
+      const baseTkpSc = JSON.parse(readFileSync(tkpScPath, 'utf8'));
+      baseTkpSc.ui_config.views[0].tab_key_params = ['doc_id'];
+      writeJsonNoBom(tkpScPath, baseTkpSc);
+
+      const agy1527Home = join(tmp, 'agy-1527-home');
+      const pathWithoutAgy = stripAgyFromPath(process.env.PATH || process.env.Path || '');
+      writeStubAgy(join(agy1527Home, '.gemini', 'bin'), '1.5.27', { failValidate: true });
+      const builtOn1527 = buildPluginProject({
+        repoRoot: tkpRepo,
+        tar: false,
+        agyValidate: true,
+        kitRoot: KIT_ROOT,
+        env: { ...process.env, HOME: agy1527Home, USERPROFILE: agy1527Home, PATH: pathWithoutAgy },
+      });
+      assert.equal(builtOn1527.agyValidated, false);
+
+      const agy1528Home = join(tmp, 'agy-1528-home');
+      writeStubAgy(join(agy1528Home, '.gemini', 'bin'), '1.5.28');
+      const builtOn1528 = buildPluginProject({
+        repoRoot: tkpRepo,
+        tar: false,
+        agyValidate: true,
+        kitRoot: KIT_ROOT,
+        env: { ...process.env, HOME: agy1528Home, USERPROFILE: agy1528Home, PATH: pathWithoutAgy },
+      });
+      assert.equal(builtOn1528.agyValidated, true);
     } finally {
       removeLinkOrDir(tmp);
     }

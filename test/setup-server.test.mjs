@@ -2035,5 +2035,14 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
     };
     assert.equal(await shellWin.AgyShell.openHostRoute('/plugins'), true);
     assert.equal(delegatedArg, '/plugins');
+
+    // Without window.addEventListener and without window.sidecar, openHostRoute fails fast to false without waiting 400ms
+    delete shellWin.sidecar;
+    const savedAddEventListener = shellWin.addEventListener;
+    delete shellWin.addEventListener;
+    const fastBailStartMs = Date.now();
+    assert.equal(await shellWin.AgyShell.openHostRoute('/settings'), false);
+    assert.ok(Date.now() - fastBailStartMs < 100);
+    shellWin.addEventListener = savedAddEventListener;
   });
 });
