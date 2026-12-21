@@ -1862,4 +1862,178 @@ describe('antigravity-sidecar-kit/setup, /server, and CLI scaffolder', () => {
       { u: 'https://example.com/legacy', target: '_blank', features: 'noopener,noreferrer' },
     ]);
   });
+
+  it('2.42.0 FALLBACK_PRELOAD_JS & AgyShell: openHostRoute validation/handshake/timeout and editable Cmd/Ctrl+Enter guard', async () => {
+    const shellMod = await import('../lib/shell.mjs');
+    const preloadListeners = new Map();
+    const preloadPosted = [];
+    const preloadWin = {
+      location: { protocol: 'http:', origin: 'http://127.0.0.1:4321', href: 'http://127.0.0.1:4321/', search: '?token=t1' },
+      parent: {
+        postMessage(msg) {
+          preloadPosted.push(msg);
+          if (msg?.type === 'open-host-route') {
+            const onMsg = preloadListeners.get('message');
+            if (msg.payload.path === '/customizations' && onMsg) {
+              queueMicrotask(() => {
+                onMsg({
+                  source: preloadWin.parent,
+                  data: {
+                    type: 'open-host-route-result',
+                    payload: { requestId: msg.payload.requestId, handled: true },
+                  },
+                });
+              });
+            } else if (msg.payload.path === '/unhandled' && onMsg) {
+              queueMicrotask(() => {
+                onMsg({
+                  source: preloadWin.parent,
+                  data: {
+                    type: 'open-host-route-result',
+                    payload: { requestId: msg.payload.requestId, handled: false },
+                  },
+                });
+              });
+            }
+          }
+        },
+      },
+      addEventListener(type, fn) {
+        preloadListeners.set(type, fn);
+      },
+      removeEventListener() {},
+      setTimeout,
+      clearTimeout,
+    };
+    vm.runInNewContext(FALLBACK_PRELOAD_JS, {
+      window: preloadWin,
+      location: preloadWin.location,
+      Headers,
+      URL,
+      URLSearchParams,
+      setTimeout,
+      clearTimeout,
+      queueMicrotask,
+    });
+
+    // Editable Cmd/Ctrl+Enter and Cmd/Ctrl+Shift+Enter stay local; non-editable forwards
+    const keydown = preloadListeners.get('keydown');
+    assert.equal(typeof keydown, 'function');
+    const beforeKeyCount = preloadPosted.length;
+    keydown({
+      type: 'keydown',
+      key: 'Enter',
+      code: 'Enter',
+      ctrlKey: true,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      target: { tagName: 'TEXTAREA', disabled: false, readOnly: false },
+    });
+    keydown({
+      type: 'keydown',
+      key: 'Enter',
+      code: 'Enter',
+      ctrlKey: false,
+      shiftKey: true,
+      altKey: false,
+      metaKey: true,
+      target: { tagName: 'INPUT', type: 'text', disabled: false, readOnly: false },
+    });
+    assert.equal(preloadPosted.length, beforeKeyCount, 'Cmd/Ctrl(+Shift)+Enter in editable target must not forward to host');
+    keydown({
+      type: 'keydown',
+      key: 'Enter',
+      code: 'Enter',
+      ctrlKey: true,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      target: { tagName: 'DIV' },
+    });
+    assert.equal(preloadPosted.length, beforeKeyCount + 1, 'Cmd/Ctrl+Enter outside editable target forwards to host');
+
+    // Invalid paths reject cleanly to false without posting
+    for (const bad of ['', 'customizations', '//evil.com', '/foo#bar', '/foo\\bar', '/foo\x00', ' /settings', '/' + 'a'.repeat(8192)]) {
+      assert.equal(await preloadWin.sidecar.ui.openHostRoute(bad), false, `expected "${bad.slice(0, 24)}" to resolve false`);
+    }
+    assert.equal(await preloadWin.sidecar.ui.openHostRoute('/customizations'), true);
+    assert.equal(await preloadWin.sidecar.ui.openHostRoute('/unhandled'), false);
+
+    // Timeout settles to false when host never replies (e.g. pre-2.42.0 host)
+    const t0 = Date.now();
+    assert.equal(await preloadWin.sidecar.ui.openHostRoute('/silent-host'), false);
+    assert.ok(Date.now() - t0 >= 350, 'must wait ~400ms before timing out');
+
+    // AgyShell.openHostRoute delegates to window.sidecar.ui.openHostRoute and falls back to postMessage
+    const shellListeners = new Set();
+    const shellParent = {
+      postMessage(msg) {
+        if (msg?.type === 'open-host-route') {
+          queueMicrotask(() => {
+            for (const fn of [...shellListeners]) {
+              fn({
+                source: shellParent,
+                data: {
+                  type: 'open-host-route-result',
+                  payload: { requestId: msg.payload.requestId, handled: msg.payload.path === '/settings' },
+                },
+              });
+            }
+          });
+        }
+      },
+    };
+    const shellWin = {
+      location: { search: '' },
+      parent: shellParent,
+      addEventListener(type, fn) {
+        if (type === 'message') shellListeners.add(fn);
+      },
+      removeEventListener(type, fn) {
+        if (type === 'message') shellListeners.delete(fn);
+      },
+      document: {
+        readyState: 'complete',
+        documentElement: {
+          dataset: {},
+          style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
+          classList: { contains: () => false },
+          hasAttribute: () => false,
+          toggleAttribute() {},
+        },
+        body: { setAttribute() {}, getAttribute: () => null, removeAttribute() {}, classList: { toggle() {} } },
+      },
+    };
+    vm.runInNewContext(shellMod.AGY_CLIENT_JS, {
+      window: shellWin,
+      document: shellWin.document,
+      URL,
+      URLSearchParams,
+      setTimeout,
+      clearTimeout,
+      queueMicrotask,
+    });
+    const baseMsgListenerCount = shellListeners.size;
+    assert.equal(await shellWin.AgyShell.openHostRoute('//evil.com'), false);
+    assert.equal(await shellWin.AgyShell.openHostRoute('/settings'), true);
+    assert.equal(await shellWin.AgyShell.openHostRoute('/unknown'), false);
+    assert.equal(
+      shellListeners.size,
+      baseMsgListenerCount,
+      'AgyShell.openHostRoute must remove temporary message listeners on settle'
+    );
+
+    let delegatedArg = '';
+    shellWin.sidecar = {
+      ui: {
+        openHostRoute: async (p) => {
+          delegatedArg = p;
+          return true;
+        },
+      },
+    };
+    assert.equal(await shellWin.AgyShell.openHostRoute('/plugins'), true);
+    assert.equal(delegatedArg, '/plugins');
+  });
 });

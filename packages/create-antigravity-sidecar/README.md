@@ -1,7 +1,7 @@
 # create-antigravity-sidecar
 
 <p>
-  <img src="https://img.shields.io/badge/Antigravity-2.0%E2%80%932.41.3-4285F4?logo=google&logoColor=white" alt="Antigravity 2.0–2.41.3" height="20">
+  <img src="https://img.shields.io/badge/Antigravity-2.0%E2%80%932.42.0-4285F4?logo=google&logoColor=white" alt="Antigravity 2.0–2.42.0" height="20">
 </p>
 
 Scaffold a Google Antigravity Auxiliary Pane sidecar or native plugin:

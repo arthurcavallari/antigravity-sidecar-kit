@@ -590,4 +590,117 @@ describe('antigravity-sidecar-kit/models dynamic model catalog', () => {
     assert.equal(afterConfigClear.modelsBySlug['gemini-4-argon-high'].leavingSoon, false);
     assert.equal(afterConfigClear.modelsBySlug['gemini-4-argon-high'].leavingSoonSource, 'config');
   });
+
+  it('2.42.0 Gemini Helium catalog: parses versionless gemini-helium-* (M556..M562), M669 Helium Orchestrator worker, and dual flash/pro tieredModelIds', () => {
+    assert.equal(stripModelFamilySlug('gemini-helium-tiered-high'), 'gemini-helium');
+    assert.equal(stripModelFamilySlug('gemini-helium-tiered-xhigh'), 'gemini-helium');
+    assert.equal(cleanModelBadgeLabel('', 'gemini-helium-xhigh'), 'Gemini Helium (XHigh)');
+    assert.equal(stripModelSuffixAndVendor('Gemini Helium (High)'), 'Helium');
+
+    const parsed = parseAvailableModelsCatalog({
+      response: {
+        defaultAgentModelId: 'gemini-4-neon-high',
+        tieredModelIds: {
+          flashLite: ['gemini-3.5-flash-lite'],
+          flash: ['gemini-4-hydrogen-tiered-high', 'gemini-helium-tiered-high', 'gemini-3.8-flash-tiered'],
+          pro: ['gemini-helium-tiered-xhigh', 'gemini-4-hydrogen-tiered-xhigh', 'gemini-3.8-flash-tiered'],
+        },
+        agentModelSorts: [
+          {
+            groups: [
+              {
+                modelIds: [
+                  'gemini-4-neon-high',
+                  'gemini-4-neon-xhigh',
+                  'gemini-4-carbon-high',
+                  'gemini-helium-high',
+                  'gemini-helium-xhigh',
+                  'gemini-helium-medium',
+                  'gemini-helium-low',
+                  'gemini-4-hydrogen-high',
+                  'gemini-pro-orchestrator-neon',
+                ],
+              },
+            ],
+          },
+        ],
+        models: {
+          'gemini-4-neon-high': {
+            model: 'MODEL_PLACEHOLDER_M532',
+            displayName: 'Gemini Neon (High)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 3,
+          },
+          'gemini-4-neon-xhigh': {
+            model: 'MODEL_PLACEHOLDER_M535',
+            displayName: 'Gemini Neon (XHigh)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 100,
+          },
+          'gemini-4-carbon-high': {
+            model: 'MODEL_PLACEHOLDER_M427',
+            displayName: 'Gemini Carbon (High)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 3,
+          },
+          'gemini-helium-high': {
+            model: 'MODEL_PLACEHOLDER_M556',
+            displayName: 'Gemini Helium (High)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 3,
+          },
+          'gemini-helium-medium': {
+            model: 'MODEL_PLACEHOLDER_M557',
+            displayName: 'Gemini Helium (Medium)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 2,
+          },
+          'gemini-helium-low': {
+            model: 'MODEL_PLACEHOLDER_M558',
+            displayName: 'Gemini Helium (Low)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 1,
+          },
+          'gemini-helium-xhigh': {
+            model: 'MODEL_PLACEHOLDER_M559',
+            displayName: 'Gemini Helium (XHigh)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 100,
+          },
+          'gemini-helium-tiered-high': {
+            model: 'MODEL_PLACEHOLDER_M561',
+            displayName: 'Gemini Helium (High)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 3,
+          },
+          'gemini-helium-tiered-xhigh': {
+            model: 'MODEL_PLACEHOLDER_M562',
+            displayName: 'Gemini Helium (XHigh)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 100,
+          },
+          'gemini-flash-worker-agy': {
+            model: 'MODEL_PLACEHOLDER_M669',
+            displayName: 'Gemini Helium (Orchestrator)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 100,
+          },
+          'gemini-4-hydrogen-high': {
+            model: 'MODEL_PLACEHOLDER_M525',
+            displayName: 'Gemini Hydrogen (High)',
+            modelProvider: 'MODEL_PROVIDER_GOOGLE',
+            thinkingLevel: 3,
+          },
+        },
+      },
+    });
+    assert.equal(parsed.families.geminiFlagship, 'Neon');
+    assert.equal(parsed.families.geminiTopEffort, 'XHigh');
+    assert.equal(parsed.families.geminiFast, 'Helium');
+    assert.equal(parsed.byEnum.get('MODEL_PLACEHOLDER_M559')?.modelId, 'gemini-helium-xhigh');
+    assert.equal(parsed.byEnum.get('MODEL_PLACEHOLDER_M562')?.thinkingEffort, 'XHigh');
+    assert.equal(parsed.byEnum.get('MODEL_PLACEHOLDER_M669')?.label, 'Gemini Helium (Orchestrator)');
+    assert.equal(parsed.byId.get('gemini-helium-xhigh')?.isFast, true);
+    assert.equal(parsed.byId.get('gemini-4-neon-high')?.isFlagship, true);
+  });
 });

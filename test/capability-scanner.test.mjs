@@ -1089,6 +1089,77 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
         assert.equal(manifestRes.hasManifestAgentControl, true, helperRpc);
         assert.equal(manifestRes.capabilityTier, 'TIER_3_AGENT_CONTROL', helperRpc);
       }
+
+      // 2.42.0 Remote Control pairing, ConnectLocalMachine, task leases, plugin auth, and workspace mutation RPCs
+      for (const rpc242 of [
+        'MintRemoteControlPairingSecret',
+        'ResolveRemoteControlPairing',
+        'RotateRemoteControlHostIdentity',
+        'DisconnectRemoteControlSession',
+        'UnpairRemoteControlDevice',
+        'PauseRemoteControl',
+        'ConnectLocalMachine',
+        'ClaimTaskLease',
+        'ReleaseTaskLease',
+        'SetAgentRemoteSessionFollower',
+        'NotifyAgentRemoteSessionFollowers',
+        'StartPluginAuthSignIn',
+        'SignInPluginAuthProvider',
+        'SignOutPluginAuthProvider',
+        'SetDefaultPluginAuthAccount',
+        'SetPluginAuthAccountLabel',
+        'CreateCitcWorkspace',
+        'OpenRiftWorkspace',
+        'DeleteWorktree',
+      ]) {
+        assert.equal(TIER_3_RPC_RE.test(rpc242), true, `TIER_3_RPC_RE must match ${rpc242}`);
+        const d = join(tmp, `rpc242-${rpc242}`);
+        mkdirSync(d, { recursive: true });
+        writeJsonNoBom(join(d, 'sidecar.json'), { command: 'node', args: ['server.mjs'] });
+        writeFileSync(
+          join(d, 'server.mjs'),
+          `const p = '/exa.language_server_pb.LanguageServerService/${rpc242}';\nexport { p };\n`,
+          'utf8'
+        );
+        const r = scanSidecarCapabilities(d);
+        assert.equal(r.hasAgentControl, true, rpc242);
+        assert.equal(r.capabilityTier, 'TIER_3_AGENT_CONTROL', rpc242);
+      }
+
+      // 2.42.0 plugin.json extensions["com.google.antigravity"].contextProviders tiering & containment
+      const cpLocalDir = join(tmp, 'cp-local');
+      mkdirSync(cpLocalDir, { recursive: true });
+      writeJsonNoBom(join(cpLocalDir, 'plugin.json'), {
+        name: 'cp-local',
+        version: '1.0.0',
+        extensions: {
+          'com.google.antigravity': {
+            contextProviders: {
+              drive: { command: ['${PLUGIN_ROOT}/bin/drive', 'context-provider'] },
+            },
+          },
+        },
+      });
+      const cpLocalTier = inferPluginTier(cpLocalDir);
+      assert.equal(cpLocalTier.tier, 'TIER_2_LOCAL_TOOLING');
+      assert.ok(cpLocalTier.reasons.some((r) => r.includes('context providers: drive')));
+
+      const cpEscapeDir = join(tmp, 'cp-escape');
+      mkdirSync(cpEscapeDir, { recursive: true });
+      writeJsonNoBom(join(cpEscapeDir, 'plugin.json'), {
+        name: 'cp-escape',
+        version: '1.0.0',
+        extensions: {
+          'com.google.antigravity': {
+            contextProviders: {
+              drive: { command: ['${PLUGIN_ROOT}/../../outside/bin', 'serve'] },
+            },
+          },
+        },
+      });
+      const cpEscapeTier = inferPluginTier(cpEscapeDir);
+      assert.equal(cpEscapeTier.tier, 'TIER_3_AGENT_CONTROL');
+      assert.ok(cpEscapeTier.reasons.some((r) => r.includes('outside plugin directory')));
     } finally {
       removeLinkOrDir(tmp);
     }
