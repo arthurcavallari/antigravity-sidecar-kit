@@ -13,7 +13,7 @@ export default {
       blocks: [
         {
           type: 'p',
-          text: 'The 19 built-in presets are 7 light and 12 dark (16 distinct names). Onyx is the current Antigravity default look (presets `Default Light` / `Default Dark`): pill-shaped controls and 12-24px radii. On Antigravity 2.41.3+, `resolveHostTheme()` also reads plugin UI theme seeds from `jetski.pluginThemePresetCache.v1` (or `themes` entries) and applies the 13 extra surface, status, and `*Strong` tokens. Font size follows the IDE `jetski.fontSize` setting in `app_storage.json`.',
+          text: 'The 19 built-in presets are 7 light and 12 dark (16 distinct names). Onyx is the current Antigravity default look (presets `Default Light` / `Default Dark`): pill-shaped controls and 12-24px radii. On Antigravity 2.41.3+ (`enable-plugin-themes` enabled by default starting in 2.42.0), `resolveHostTheme()` also reads plugin UI theme seeds from `jetski.pluginThemePresetCache.v1` (or `themes` entries) and applies the 13 extra surface, status, and `*Strong` tokens. Font size follows the IDE `jetski.fontSize` setting in `app_storage.json`.',
         },
       ],
     },

@@ -9,7 +9,7 @@
       <div class="agy-banner warn">Sidecar process restarted via SIGTERM fallback (Language Server unreachable).</div>
       <div class="agy-banner err">Invalid sidecar.json: workspace-local sidecars are not registered by Antigravity.</div>
       <div class="agy-banner update" style=${{ marginBottom: '0' }}>
-        <span>antigravity-sidecar-kit v1.11.0 is available.</span>
+        <span>antigravity-sidecar-kit v1.14.0 is available.</span>
         <button type="button" class="agy-btn agy-btn-xs agy-btn-primary">Update Now</button>
       </div>
     </div>`);

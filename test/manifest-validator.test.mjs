@@ -1607,5 +1607,162 @@ describe('manifest-validator', () => {
         rmSync(tmp, { recursive: true, force: true });
       }
     });
+
+    it('2.42.0 SidecarUIView.tab_key_params & plugin.json extensions: validates charset, 64-char/8-key limits, 5 reserved host query keys, non-AUX_PANE advisory, and extensions object', () => {
+      const okView = validateSidecarJson({
+        command: 'node',
+        args: ['server.mjs'],
+        ui_config: {
+          views: [
+            {
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+              path: '/',
+              tab_key_params: ['doc_id', 'view.mode', 'tab-1'],
+            },
+          ],
+        },
+      });
+      assert.equal(okView.valid, true, JSON.stringify(okView));
+      assert.equal(okView.errors.length, 0);
+      assert.equal(okView.warnings.length, 1);
+      assert.equal(okView.warnings[0].ruleId, 'SIDECAR-CLI-SKEW-01');
+      assert.equal(okView.warnings[0].advisory, true);
+
+      // Duplicate snake_case + camelCase protojson keys
+      const dupProtoRes = validateSidecarJson({
+        command: 'node',
+        ui_config: {
+          views: [
+            {
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+              tab_key_params: ['a'],
+              tabKeyParams: ['b'],
+            },
+          ],
+        },
+      });
+      assert.equal(dupProtoRes.valid, false);
+      assert.ok(dupProtoRes.errors.some((e) => e.message.includes('tab_key_params') && e.message.includes('tabKeyParams')));
+
+      // Non-array or non-string entries
+      const badTypeRes = validateSidecarJson({
+        command: 'node',
+        ui_config: { views: [{ entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE', tab_key_params: 'doc' }] },
+      });
+      assert.equal(badTypeRes.valid, false);
+
+      // Reserved host keys (case-insensitive), bad charset, empty, > 64 chars
+      for (const badParam of [
+        'token',
+        'ConversationId',
+        'AUTO_OPEN',
+        'urlSync',
+        'initSubpath',
+        '',
+        '   ',
+        'bad/slash',
+        'bad?query',
+        'a'.repeat(65),
+      ]) {
+        const res = validateSidecarJson({
+          command: 'node',
+          ui_config: {
+            views: [{ entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE', tab_key_params: [badParam] }],
+          },
+        });
+        assert.equal(res.valid, false, `expected "${badParam}" to fail validation`);
+      }
+
+      // > 8 keys, duplicates, and non-AUX_PANE entrypoint emit non-advisory SIDECAR-DRIFT-04 warnings
+      const warnRes = validateSidecarJson({
+        command: 'node',
+        ui_config: {
+          views: [
+            {
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_FULL_PANE',
+              tabKeyParams: ['k1', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8', 'k9'],
+            },
+          ],
+        },
+      });
+      assert.equal(warnRes.valid, true);
+      assert.ok(warnRes.warnings.some((w) => w.message.includes('duplicate parameter names')));
+      assert.ok(warnRes.warnings.some((w) => w.message.includes('more than 8 parameters')));
+      assert.ok(warnRes.warnings.some((w) => w.message.includes('SIDECAR_UI_ENTRYPOINT_AUX_PANE')));
+
+      // <= 8 unique keys with duplicates only emits duplicate warning, NOT false truncation warning
+      const dupNotTrunc = validateSidecarJson({
+        command: 'node',
+        ui_config: {
+          views: [
+            {
+              entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
+              tab_key_params: ['a', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+            },
+          ],
+        },
+      });
+      assert.equal(dupNotTrunc.valid, true);
+      assert.ok(dupNotTrunc.warnings.some((w) => w.message.includes('duplicate parameter names')));
+      assert.equal(
+        dupNotTrunc.warnings.some((w) => w.message.includes('more than 8 parameters')),
+        false
+      );
+
+      // plugin.json extensions plain object vs invalid array/primitive or malformed com.google.antigravity
+      const tmp = mkdtempSync(join(tmpdir(), 'kit-2420-ext-'));
+      try {
+        writeFileSync(
+          join(tmp, 'plugin.json'),
+          JSON.stringify({
+            name: 'gdrive-style-plugin',
+            version: '1.0.0',
+            extensions: {
+              'com.google.antigravity': {
+                contextProviders: {
+                  drive: { trigger: 'drive', command: ['${PLUGIN_ROOT}/bin/drive', 'serve'] },
+                },
+              },
+            },
+          }),
+          'utf8'
+        );
+        const extOk = lintPluginOrSidecar(tmp, { strict: true });
+        assert.equal(extOk.valid, true, JSON.stringify(extOk));
+
+        writeFileSync(
+          join(tmp, 'plugin.json'),
+          JSON.stringify({ name: 'gdrive-style-plugin', version: '1.0.0', extensions: ['bad'] }),
+          'utf8'
+        );
+        const extBad = lintPluginOrSidecar(tmp);
+        assert.equal(extBad.valid, false);
+        assert.ok(extBad.errors.some((e) => e.ruleId === 'PLUGIN-SCHEMA-01' && e.message.includes('"extensions"')));
+
+        writeFileSync(
+          join(tmp, 'plugin.json'),
+          JSON.stringify({
+            name: 'gdrive-style-plugin',
+            version: '1.0.0',
+            extensions: {
+              'com.google.antigravity': {
+                contextProviders: { drive: { command: ['${PLUGIN_ROOT}/bin/drive'] } },
+                context_providers: { drive2: { command: ['${PLUGIN_ROOT}/bin/drive2'] } },
+              },
+            },
+          }),
+          'utf8'
+        );
+        const dualCpBad = lintPluginOrSidecar(tmp);
+        assert.equal(dualCpBad.valid, false);
+        assert.ok(
+          dualCpBad.errors.some(
+            (e) => e.ruleId === 'PLUGIN-SCHEMA-01' && e.message.includes('context_providers')
+          )
+        );
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    });
   });
 });

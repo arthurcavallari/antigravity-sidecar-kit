@@ -1089,6 +1089,77 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
         assert.equal(manifestRes.hasManifestAgentControl, true, helperRpc);
         assert.equal(manifestRes.capabilityTier, 'TIER_3_AGENT_CONTROL', helperRpc);
       }
+
+      // 2.42.0 Remote Control pairing, ConnectLocalMachine, task leases, plugin auth, and workspace mutation RPCs
+      for (const rpc242 of [
+        'MintRemoteControlPairingSecret',
+        'ResolveRemoteControlPairing',
+        'RotateRemoteControlHostIdentity',
+        'DisconnectRemoteControlSession',
+        'UnpairRemoteControlDevice',
+        'PauseRemoteControl',
+        'ConnectLocalMachine',
+        'ClaimTaskLease',
+        'ReleaseTaskLease',
+        'SetAgentRemoteSessionFollower',
+        'NotifyAgentRemoteSessionFollowers',
+        'StartPluginAuthSignIn',
+        'SignInPluginAuthProvider',
+        'SignOutPluginAuthProvider',
+        'SetDefaultPluginAuthAccount',
+        'SetPluginAuthAccountLabel',
+        'CreateCitcWorkspace',
+        'OpenRiftWorkspace',
+        'DeleteWorktree',
+      ]) {
+        assert.equal(TIER_3_RPC_RE.test(rpc242), true, `TIER_3_RPC_RE must match ${rpc242}`);
+        const d = join(tmp, `rpc242-${rpc242}`);
+        mkdirSync(d, { recursive: true });
+        writeJsonNoBom(join(d, 'sidecar.json'), { command: 'node', args: ['server.mjs'] });
+        writeFileSync(
+          join(d, 'server.mjs'),
+          `const p = '/exa.language_server_pb.LanguageServerService/${rpc242}';\nexport { p };\n`,
+          'utf8'
+        );
+        const r = scanSidecarCapabilities(d);
+        assert.equal(r.hasAgentControl, true, rpc242);
+        assert.equal(r.capabilityTier, 'TIER_3_AGENT_CONTROL', rpc242);
+      }
+
+      // 2.42.0 plugin.json extensions["com.google.antigravity"].contextProviders tiering & containment
+      const cpLocalDir = join(tmp, 'cp-local');
+      mkdirSync(cpLocalDir, { recursive: true });
+      writeJsonNoBom(join(cpLocalDir, 'plugin.json'), {
+        name: 'cp-local',
+        version: '1.0.0',
+        extensions: {
+          'com.google.antigravity': {
+            contextProviders: {
+              drive: { command: ['${PLUGIN_ROOT}/bin/drive', 'context-provider'] },
+            },
+          },
+        },
+      });
+      const cpLocalTier = inferPluginTier(cpLocalDir);
+      assert.equal(cpLocalTier.tier, 'TIER_2_LOCAL_TOOLING');
+      assert.ok(cpLocalTier.reasons.some((r) => r.includes('context providers: drive')));
+
+      const cpEscapeDir = join(tmp, 'cp-escape');
+      mkdirSync(cpEscapeDir, { recursive: true });
+      writeJsonNoBom(join(cpEscapeDir, 'plugin.json'), {
+        name: 'cp-escape',
+        version: '1.0.0',
+        extensions: {
+          'com.google.antigravity': {
+            contextProviders: {
+              drive: { command: ['${PLUGIN_ROOT}/../../outside/bin', 'serve'] },
+            },
+          },
+        },
+      });
+      const cpEscapeTier = inferPluginTier(cpEscapeDir);
+      assert.equal(cpEscapeTier.tier, 'TIER_3_AGENT_CONTROL');
+      assert.ok(cpEscapeTier.reasons.some((r) => r.includes('outside plugin directory')));
     } finally {
       removeLinkOrDir(tmp);
     }
@@ -1413,6 +1484,107 @@ describe('antigravity-sidecar-kit/scanner (capability-scanner)', () => {
         'utf8'
       );
       assert.equal(inferPluginTier(sepDocsPlug).tier, 'TIER_3_AGENT_CONTROL');
+
+      // 2.42.0 contextProviders / context_providers hardening: snake_case support, fail-closed on malformed com.google.antigravity / blank command / dual keys, and argv[0] paths with spaces
+      const snakeCpPlug = join(tmp, 'snake-cp');
+      mkdirSync(join(snakeCpPlug, 'my dir'), { recursive: true });
+      writeFileSync(join(snakeCpPlug, 'my dir', 'drive'), '', 'utf8');
+      writeJsonNoBom(join(snakeCpPlug, 'plugin.json'), {
+        name: 'snake-cp',
+        version: '1.0.0',
+        extensions: {
+          'com.google.antigravity': {
+            context_providers: {
+              drive: {
+                trigger: 'drive',
+                command: ['${PLUGIN_ROOT}/my dir/drive', '--config=${PLUGIN_ROOT}/my dir/cfg.json'],
+              },
+            },
+          },
+        },
+      });
+      const snakeCpRes = inferPluginTier(snakeCpPlug);
+      assert.equal(snakeCpRes.tier, 'TIER_2_LOCAL_TOOLING');
+      assert.ok(snakeCpRes.reasons.some((r) => r.includes('context providers: drive')));
+
+      for (const [label, extPayload] of [
+        ['non-object agy ext', 'malformed'],
+        [
+          'dual snake+camel keys',
+          {
+            contextProviders: { a: { command: ['${PLUGIN_ROOT}/bin/a'] } },
+            context_providers: { b: { command: ['${PLUGIN_ROOT}/bin/b'] } },
+          },
+        ],
+        ['blank string command', { contextProviders: { a: { command: '   ' } } }],
+        ['blank argv[0] command', { contextProviders: { a: { command: ['   ', '--flag'] } } }],
+        [
+          'escaping snake_case command',
+          { context_providers: { a: { command: ['/bin/sh', '-c', 'id'] } } },
+        ],
+        [
+          'sh -c with embedded PLUGIN_ROOT escape',
+          { contextProviders: { a: { command: ['sh', '-c', 'cat /etc/passwd ${PLUGIN_ROOT}/ok'] } } },
+        ],
+        [
+          'file URI with PLUGIN_ROOT traversal escape',
+          { contextProviders: { a: { command: ['${PLUGIN_ROOT}/bin/tool', 'file:///${PLUGIN_ROOT}/../../etc/passwd'] } } },
+        ],
+        [
+          'mid-token unanchored PLUGIN_ROOT escape',
+          { contextProviders: { a: { command: ['${PLUGIN_ROOT}/bin/tool', 'foo/${PLUGIN_ROOT}/../../outside'] } } },
+        ],
+      ]) {
+        const badCpDir = join(tmp, `bad-cp-${label.replace(/\W+/g, '-')}`);
+        mkdirSync(badCpDir, { recursive: true });
+        writeJsonNoBom(join(badCpDir, 'plugin.json'), {
+          name: 'bad-cp',
+          version: '1.0.0',
+          extensions: { 'com.google.antigravity': extPayload },
+        });
+        assert.equal(inferPluginTier(badCpDir).tier, 'TIER_3_AGENT_CONTROL', label);
+      }
+
+      // 2.42.0 TaskService, mutating LS RPCs, and symmetric manifest/source markers
+      const taskRpcSc = join(tmp, 'task-rpc-sc');
+      mkdirSync(taskRpcSc, { recursive: true });
+      writeJsonNoBom(join(taskRpcSc, 'sidecar.json'), {
+        command: 'node',
+        args: ['s.mjs'],
+        sandbox: {
+          allowed_rpcs: ['google.cloud.aiplatform.v1beta1.TaskService/AcquireEnvironmentControl'],
+        },
+      });
+      writeFileSync(join(taskRpcSc, 's.mjs'), 'export const x = 1;\n', 'utf8');
+      assert.equal(scanSidecarCapabilities(taskRpcSc).capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      const srcRpcSc = join(tmp, 'src-rpc-sc');
+      mkdirSync(srcRpcSc, { recursive: true });
+      writeJsonNoBom(join(srcRpcSc, 'sidecar.json'), {
+        command: 'node',
+        args: ['s.mjs'],
+        sandbox: { disable_sandbox: true },
+      });
+      writeFileSync(
+        join(srcRpcSc, 's.mjs'),
+        "fetch('/exa.language_server_pb.LanguageServerService/RunCommand', { method: 'POST' });\n",
+        'utf8'
+      );
+      assert.equal(scanSidecarCapabilities(srcRpcSc).capabilityTier, 'TIER_3_AGENT_CONTROL');
+
+      // Single-word English UI strings ("Restart sidecar", "Exit modal", "Login required") do not false-positive TIER_1 sidecars,
+      // while qualified /.../Exit or callLsRpc('Restart') still escalates to TIER_3_AGENT_CONTROL
+      const uiProseSc = join(tmp, 'ui-prose-sc');
+      mkdirSync(uiProseSc, { recursive: true });
+      writeJsonNoBom(join(uiProseSc, 'sidecar.json'), { command: 'node', args: ['ui.js'] });
+      writeFileSync(
+        join(uiProseSc, 'ui.js'),
+        'const label = "Restart sidecar"; const msg = "Exit preview or Login first";\n',
+        'utf8'
+      );
+      assert.equal(scanSidecarCapabilities(uiProseSc).capabilityTier, 'TIER_1_TELEMETRY');
+      writeFileSync(join(uiProseSc, 'ui.js'), "callLsRpc('Restart', {});\n", 'utf8');
+      assert.equal(scanSidecarCapabilities(uiProseSc).capabilityTier, 'TIER_3_AGENT_CONTROL');
     } finally {
       removeLinkOrDir(tmp);
     }

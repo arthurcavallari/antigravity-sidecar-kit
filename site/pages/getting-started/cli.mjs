@@ -86,7 +86,7 @@ npx agy-kit registry-entry --json`,
           'build-plugin',
           '--dir, --out, --no-tar, --no-agy-validate, --json',
           '0 / 1',
-          'Copies `agyPlugin.pluginDir` (`plugin/`) to `dist/plugin/<plugin-name>/`, syncs `plugin.json#version`, bundles `antigravity-sidecar-kit` when needed, runs `lint --strict` + `agy plugin validate --strict`, and emits `.tgz` + `.tgz.sha256`.',
+          'Copies `agyPlugin.pluginDir` (`plugin/`) to `dist/plugin/<plugin-name>/`, syncs `plugin.json#version`, bundles `antigravity-sidecar-kit` when needed, runs `lint --strict` plus `agy plugin validate --strict` (automatically skipped when `agy` is older than the manifest schema floor: `1.5.13` baseline, `1.5.27` for 2.39/2.41.3 sidecar fields, `1.5.28` for 2.42.0 `tab_key_params`), and emits `.tgz` + `.tgz.sha256`.',
         ],
         [
           'pack-smoke',

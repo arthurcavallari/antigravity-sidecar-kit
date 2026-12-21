@@ -47,7 +47,7 @@ function summarizeApiRows(rows = []) {
 
 export function renderPageHtml(page, ctx = {}) {
   const allPages = ctx.pages || [page];
-  const version = ctx.version || '1.11.0';
+  const version = ctx.version || '1.14.0';
   const repoUrl = ctx.repoUrl || 'https://github.com/arthurcavallari/antigravity-sidecar-kit';
   const rootPrefix = computeRootPrefix(page.route);
   const seenSlugs = new Map();
